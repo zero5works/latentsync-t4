@@ -1,0 +1,87 @@
+{
+  "latentsync": "a229c3948406bc2cf6eaf4873e662e70c6a04746",
+  "hfRevisions": {
+    "ByteDance/LatentSync-1.6": "c42c7e6c8e9c213626389fa7d9a3c444b8536353",
+    "stabilityai/sd-vae-ft-mse": "31f26fdeee1355a5c34592e401dd41e45d25a493"
+  },
+  "steps": 10,
+  "guidance": 1.5,
+  "deepcache": true,
+  "seed": 1247,
+  "input": "upstream demo1",
+  "setupSec": {
+    "clone": 1.5,
+    "deps": 49.7,
+    "weights": 58.0
+  },
+  "runs": {
+    "A": {
+      "args": {
+        "repo": "/tmp/LatentSync",
+        "video": "/tmp/LatentSync/assets/demo1_video.mp4",
+        "audio": "/tmp/LatentSync/assets/demo1_audio.wav",
+        "out": "/tmp/run_A/out.mp4",
+        "stats": "/tmp/run_A/stats.json",
+        "dtype": "auto",
+        "vae_slicing": false,
+        "steps": 10,
+        "guidance": 1.5,
+        "deepcache": true,
+        "seed": 1247
+      },
+      "device": "Tesla T4",
+      "cc": [
+        7,
+        5
+      ],
+      "totalGiB": 14.56,
+      "status": "oom",
+      "dtype": "float32",
+      "loadSec": 20.6,
+      "weightsGiB": 5.21,
+      "error": "CUDA out of memory. Tried to allocate 2.00 GiB. GPU 0 has a total capacity of 14.56 GiB of which 962.81 MiB is free. Including non-PyTorch memory, this process has 13.62 GiB memory in use. Of the allocated memory 13.28 GiB is allocated by PyTorch, and 180.57 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/",
+      "peakReservedGiB": 13.48,
+      "peakAllocatedGiB": 13.28,
+      "rssPeakGiB": 10.34,
+      "name": "upstream rule",
+      "framesOut": null,
+      "framesPerSec": null,
+      "nvidiaSmiPeakMiB": 13977,
+      "wallSec": 68.0
+    },
+    "B": {
+      "args": {
+        "repo": "/tmp/LatentSync",
+        "video": "/tmp/LatentSync/assets/demo1_video.mp4",
+        "audio": "/tmp/LatentSync/assets/demo1_audio.wav",
+        "out": "/tmp/run_B/out.mp4",
+        "stats": "/tmp/run_B/stats.json",
+        "dtype": "fp16",
+        "vae_slicing": true,
+        "steps": 10,
+        "guidance": 1.5,
+        "deepcache": true,
+        "seed": 1247
+      },
+      "device": "Tesla T4",
+      "cc": [
+        7,
+        5
+      ],
+      "totalGiB": 14.56,
+      "status": "ok",
+      "dtype": "float16",
+      "loadSec": 18.1,
+      "weightsGiB": 2.66,
+      "callSec": 434.6,
+      "peakReservedGiB": 7.56,
+      "peakAllocatedGiB": 6.78,
+      "rssPeakGiB": 10.49,
+      "name": "fp16 + VAE slicing",
+      "framesOut": 242,
+      "framesPerSec": 0.557,
+      "nvidiaSmiPeakMiB": 7909,
+      "wallSec": 467.1
+    }
+  }
+}

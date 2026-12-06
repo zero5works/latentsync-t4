@@ -1,0 +1,114 @@
+"""MediaPipe face detector for LatentSync 1.6, in place of InsightFace buffalo_l.
+
+Why: LatentSync detects faces with InsightFace buffalo_l (det_10g + 2d106det). Those models are licensed for
+non-commercial use only. MediaPipe FaceLandmarker code and model are Apache-2.0.
+
+LatentSync's alignment reads only three points (latentsync/utils/image_processor.py, affine_transform):
+  left brow center  = mean(lmk106[[43, 48, 49, 51, 50]])
+  right brow center = mean(lmk106[101:106])
+  nose center       = mean(lmk106[[74, 77, 83, 86]])
+The box is only used to check that a face exists. This module builds those three points from MediaPipe's 478
+landmarks with convex weights and returns them in the (bbox, lmk106) shape LatentSync expects.
+
+The weights were fitted with NNLS (w >= 0, sum 1) against InsightFace on one speaker, 363 frames at 25 fps:
+  median point error 2.6 / 2.5 / 3.3 px (p95 5.7 / 5.4 / 7.9); median crop corner offset 6.9 px (crop ~432 px);
+  crop jitter (second difference of corners, median) InsightFace 6.48 px -> MediaPipe 2.98 px.
+One speaker only. On another face, the same comparison should run again before trusting the alignment.
+"""
+import sys
+import types
+
+import numpy as np
+
+# MediaPipe face mesh index -> weight
+BROW_A = {63: 0.5555, 107: 0.4445}                                   # brow on the image's left (lmk106 43..51)
+BROW_B = {300: 0.2445, 334: 0.2527, 296: 0.162, 336: 0.3408}         # brow on the image's right (lmk106 101..105)
+NOSE = {129: 0.3465, 197: 0.0628, 275: 0.3745, 358: 0.2162}          # nose center (lmk106 74, 77, 83, 86)
+FACE_OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176,
+             149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109]
+IDX_BROW_A = [43, 48, 49, 50, 51]
+IDX_BROW_B = [101, 102, 103, 104, 105]
+IDX_NOSE = [74, 77, 83, 86]
+MODEL_SHA256 = "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"  # face_landmarker.task float16/1
+
+
+def combine(P, w):
+    """P: (478, 2) pixels; w: {index: weight} -> (2,)"""
+    idx = list(w)
+    return (P[idx] * np.array([w[i] for i in idx])[:, None]).sum(0)
+
+
+def lmk106_from_mp(P):
+    """(106, 2) array with the three points at the indices LatentSync reads. Unused indices hold the nose center
+    (kept finite; LatentSync doesn't read them)."""
+    a, b, n = combine(P, BROW_A), combine(P, BROW_B), combine(P, NOSE)
+    L = np.repeat(n[None], 106, 0).astype(np.float32)
+    L[IDX_BROW_A] = a
+    L[IDX_BROW_B] = b
+    L[IDX_NOSE] = n
+    return L
+
+
+def bbox_from_mp(P, w, h):
+    """(x1, y1, x2, y2) from the face oval, clipped to the frame, integers."""
+    q = P[FACE_OVAL]
+    x1, y1 = np.floor(q.min(0)).astype(int)
+    x2, y2 = np.ceil(q.max(0)).astype(int)
+    return max(0, int(x1)), max(0, int(y1)), min(w, int(x2)), min(h, int(y2))
+
+
+class MPFaceDetector:
+    """Replaces latentsync.utils.face_detector.FaceDetector. Frames arrive in order (affine_transform_video);
+    MediaPipe runs in VIDEO mode with timestamps from the frame index (fps). Input is RGB uint8 (read_video)."""
+
+    def __init__(self, device="cuda", model_path=None, fps=25):
+        import mediapipe as mp
+        from mediapipe.tasks import python as mpp
+        from mediapipe.tasks.python import vision
+
+        if model_path is None:
+            raise ValueError("model_path is required (face_landmarker.task)")
+        self._mp = mp
+        opts = vision.FaceLandmarkerOptions(base_options=mpp.BaseOptions(model_asset_path=str(model_path)),
+                                            running_mode=vision.RunningMode.VIDEO, num_faces=1)
+        self._lm = vision.FaceLandmarker.create_from_options(opts)
+        self._fps = fps
+        self._i = 0
+
+    def __call__(self, frame, threshold=0.5):
+        h, w = frame.shape[:2]
+        img = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=np.ascontiguousarray(frame))
+        r = self._lm.detect_for_video(img, int(round(self._i * 1000.0 / self._fps)))
+        self._i += 1
+        if not r.face_landmarks:
+            return None, None
+        P = np.array([[q.x * w, q.y * h] for q in r.face_landmarks[0]], np.float64)
+        bbox = bbox_from_mp(P, w, h)
+        if bbox[2] - bbox[0] < 50 or bbox[3] - bbox[1] < 80:  # LatentSync's small-face threshold
+            return None, None
+        return bbox, lmk106_from_mp(P)
+
+
+def install_stub_insightface():
+    """latentsync/utils/face_detector.py runs `from insightface.app import FaceAnalysis` at import time. This stub
+    lets LatentSync import without InsightFace installed; using it raises."""
+    if "insightface" in sys.modules:
+        return
+    pkg, app = types.ModuleType("insightface"), types.ModuleType("insightface.app")
+
+    class FaceAnalysis:  # noqa: D401 - stub
+        def __init__(self, *a, **k):
+            raise RuntimeError("InsightFace is disabled: faces are detected by ls_mp_face.MPFaceDetector")
+
+    app.FaceAnalysis = FaceAnalysis
+    pkg.app = app
+    sys.modules["insightface"], sys.modules["insightface.app"] = pkg, app
+
+
+def patch_latentsync(model_path, fps=25):
+    """LatentSync's ImageProcessor builds a FaceDetector on every pipeline call; swap the class for MediaPipe.
+    install_stub_insightface() has to run first (before importing latentsync)."""
+    from latentsync.utils import image_processor as ip
+
+    ip.FaceDetector = lambda device="cuda": MPFaceDetector(device=device, model_path=model_path, fps=fps)
+    return ip
