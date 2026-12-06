@@ -31,6 +31,13 @@ IDX_BROW_B = [101, 102, 103, 104, 105]
 IDX_NOSE = [74, 77, 83, 86]
 MODEL_SHA256 = "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"  # face_landmarker.task float16/1
 
+# Frame rate of the frames the detector actually sees. LipsyncPipeline reads the input with
+# read_video(video_path, use_decord=False) (lipsync_pipeline.py:368 at a229c39), and read_video's default
+# change_fps=True re-encodes it with `ffmpeg -r 25` first (latentsync/utils/util.py:53). So a 30 or 60 fps source
+# still arrives here at 25 fps, and the VIDEO-mode timestamps must step by 40 ms. Reading the source file's fps
+# would be wrong for this pipeline. Pass fps only if you feed frames that were not resampled.
+LATENTSYNC_FPS = 25
+
 
 def combine(P, w):
     """P: (478, 2) pixels; w: {index: weight} -> (2,)"""
@@ -59,9 +66,10 @@ def bbox_from_mp(P, w, h):
 
 class MPFaceDetector:
     """Replaces latentsync.utils.face_detector.FaceDetector. Frames arrive in order (affine_transform_video);
-    MediaPipe runs in VIDEO mode with timestamps from the frame index (fps). Input is RGB uint8 (read_video)."""
+    MediaPipe runs in VIDEO mode with timestamps from the frame index and the rate of the frames it receives
+    (fps, default LATENTSYNC_FPS). Input is RGB uint8 (read_video)."""
 
-    def __init__(self, device="cuda", model_path=None, fps=25):
+    def __init__(self, device="cuda", model_path=None, fps=LATENTSYNC_FPS):
         import mediapipe as mp
         from mediapipe.tasks import python as mpp
         from mediapipe.tasks.python import vision
@@ -72,6 +80,9 @@ class MPFaceDetector:
         opts = vision.FaceLandmarkerOptions(base_options=mpp.BaseOptions(model_asset_path=str(model_path)),
                                             running_mode=vision.RunningMode.VIDEO, num_faces=1)
         self._lm = vision.FaceLandmarker.create_from_options(opts)
+        fps = float(fps)
+        if not fps > 0:
+            raise ValueError(f"fps must be > 0, got {fps}")
         self._fps = fps
         self._i = 0
 
@@ -105,9 +116,10 @@ def install_stub_insightface():
     sys.modules["insightface"], sys.modules["insightface.app"] = pkg, app
 
 
-def patch_latentsync(model_path, fps=25):
+def patch_latentsync(model_path, fps=LATENTSYNC_FPS):
     """LatentSync's ImageProcessor builds a FaceDetector on every pipeline call; swap the class for MediaPipe.
-    install_stub_insightface() has to run first (before importing latentsync)."""
+    install_stub_insightface() has to run first (before importing latentsync). fps is the rate of the frames the
+    detector receives, which is LatentSync's resample rate, not the source file's (see LATENTSYNC_FPS)."""
     from latentsync.utils import image_processor as ip
 
     ip.FaceDetector = lambda device="cuda": MPFaceDetector(device=device, model_path=model_path, fps=fps)
