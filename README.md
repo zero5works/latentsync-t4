@@ -49,7 +49,7 @@ To use your own clip, set `OWN_VIDEO` and `OWN_AUDIO` in the config cell. Use on
 I only measured on Kaggle. These are the same steps the notebook runs, for any CUDA GPU with Python 3.10 and ffmpeg:
 
 1. Clone LatentSync and check out the pinned commit: `git clone https://github.com/bytedance/LatentSync.git && git -C LatentSync checkout a229c39`.
-2. Install torch 2.5.1 (cu121), then LatentSync's `requirements.txt` without `insightface`, `onnxruntime-gpu`, `gradio` and `mediapipe`, plus `mediapipe==0.10.14`. The notebook's dependency cell has the full skip list and constraints; `results/freeze.txt` has the versions it got.
+2. Install torch 2.5.1 (cu121), then LatentSync's `requirements.txt` without `insightface`, `onnxruntime-gpu`, `gradio` and `mediapipe`, plus `mediapipe==0.10.21`. The notebook's dependency cell has the full skip list and constraints; `results/freeze.txt` has the versions Version #4 got.
 3. Put the weights under `LatentSync/checkpoints/`: `latentsync_unet.pt` and `whisper/tiny.pt` from `ByteDance/LatentSync-1.6`, `sd-vae-ft-mse/` from `stabilityai/sd-vae-ft-mse`, and `face_landmarker.task` from MediaPipe. The config cell lists the revisions and sha256 sums.
 4. Copy `run_ls16.py` and `ls_mp_face.py` from this repo anywhere, then run from inside the LatentSync checkout (LatentSync reads `configs/` and `checkpoints/` relative to the working directory):
 
@@ -66,11 +66,13 @@ PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python /path/to/run_ls16.py \
 
 | File | What it is |
 |---|---|
-| `latentsync16-free-t4.ipynb` | The Kaggle notebook (same 16 cells as Version #4). |
+| `latentsync16-free-t4.ipynb` | The Kaggle notebook, same 16 cells as the current public version (Version #7). It pins `mediapipe==0.10.21`. |
 | `run_ls16.py` | The runner from notebook cell 10 as a standalone file: one LatentSync call with peak-memory stats. |
 | `ls_mp_face.py` | MediaPipe FaceLandmarker in place of InsightFace `buffalo_l`. It builds the three points LatentSync's alignment reads from MediaPipe's 478 landmarks. Notebook cell 9 holds the same detector. |
 | `results/` | Raw `result.json` and `freeze.txt` from Version #4. |
 | `assets/` | The VRAM chart above. |
+
+Note on versions: `results/` is the raw output of Version #4, which installed `mediapipe==0.10.14`. That release has since been removed from PyPI (404), so the notebook now pins `0.10.21`. Version #7 ran with `0.10.21` and got the same result: A OOM at 13.48 GiB reserved, B 242 frames at 7.56 GiB. I kept the Version #4 files as they were rather than replace them.
 
 `ls_mp_face.py` timestamps frames at 25 fps on purpose: LatentSync resamples every input to 25 fps with ffmpeg before face detection (`read_video`, `change_fps=True`), so the detector never sees the source rate.
 
