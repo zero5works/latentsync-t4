@@ -95,6 +95,7 @@ The notebook pins the LatentSync commit (`a229c39`), the Hugging Face revisions 
 
 - Write-up: [LatentSync 1.6 on a free Kaggle T4: fp32 OOM vs fp16 + VAE slicing at 7.56 GiB](https://dev.to/zero5works/latentsync-16-on-a-free-kaggle-t4-fp32-oom-vs-fp16-vae-slicing-at-756-gib-3gkh)
 - Video: [LatentSync vs MuseTalk vs X-Dub on a free Kaggle GPU](https://youtu.be/5-AMecJ3Z0E)
+- Measurement page: [zero5works.me/t4](https://zero5works.me/t4?utm_source=gh)
 - Channel: [Zero5 Works on YouTube](https://www.youtube.com/@Zero5Works)
 
 If you run it on another GPU or clip, open an issue with the **Benchmark report** template and your `result.json`.
