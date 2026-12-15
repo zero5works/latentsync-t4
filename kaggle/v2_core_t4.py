@@ -73,7 +73,12 @@ def step(name):
     return deco
 
 
-print(sh("nvidia-smi --query-gpu=index,name,memory.total --format=csv,noheader"))
+GPUS = sh("nvidia-smi --query-gpu=index,name,memory.total --format=csv,noheader")
+print(GPUS)
+# The claim is about a free T4. Stop before spending quota on any other card (e.g. a P100 default).
+if "T4" not in GPUS.splitlines()[0]:
+    json.dump({"aborted": f"GPU 0 is not a T4: {GPUS}"}, open(f"{OUT}/v2_core_result.json", "w"), indent=2)
+    raise SystemExit(f"GPU 0 is not a T4: {GPUS}")
 
 
 @step("clone")
@@ -183,9 +188,13 @@ result = {"gates": gates, "pass": f"{sum(gates.values())}/{len(gates)}", "times"
           "timeline": {k: v for k, v in tl.items() if k != "src_of_25"}, "memory": mem,
           "framesPerSec": [c.get("framesPerSec") for c in ok_chunks],
           "loadSec": [c.get("loadSec") for c in ok_chunks], "preview": prev,
-          "stress_clip": VIDEO == "/tmp/stress_2997.mp4"}
+          "stress_clip": VIDEO == "/tmp/stress_2997.mp4", "gpu": GPUS,
+          "code": sh(f"git -C {CODE} rev-parse --short HEAD")}
 json.dump(result, open(f"{OUT}/v2_core_result.json", "w"), indent=2)
 for f in ("generate.json", "prepare.json", "timeline.json", "memlog.csv"):
     shutil.copy(f"{WORK}/{f}", f"{OUT}/{f}")
 shutil.rmtree(f"{WORK}/chunks", ignore_errors=True)   # 0.25 GB per chunk; keep /kaggle/working small
+for f in ("faces25.npy", "video_cfr.mp4"):
+    if os.path.exists(f"{WORK}/{f}"):
+        os.remove(f"{WORK}/{f}")
 print(json.dumps({"pass": result["pass"], "gates": gates, "times": T}, indent=2))
