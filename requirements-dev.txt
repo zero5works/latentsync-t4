@@ -1,0 +1,22 @@
+# Local CPU tests (tests/, tests/smoke_cpu.py). Python 3.10, same pins as LatentSync a229c39 where they overlap.
+# The LatentSync checkout is found via LST4_LATENTSYNC (default $TMPDIR/upstream/LatentSync).
+torch==2.5.1
+torchvision==0.20.1
+diffusers==0.32.2
+transformers==4.48.0
+accelerate==0.26.1
+huggingface-hub==0.30.2
+einops==0.7.0
+omegaconf==2.3.0
+kornia==0.8.0
+opencv-python-headless==4.9.0.80
+mediapipe==0.10.21
+imageio==2.31.1
+imageio-ffmpeg==0.5.1
+numpy==1.26.4
+DeepCache==0.1.1
+soundfile
+tqdm
+psutil
+pyyaml
+pytest

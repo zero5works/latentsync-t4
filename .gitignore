@@ -8,3 +8,6 @@ __pycache__/
 *.safetensors
 *.pt
 *.ckpt
+.venv/
+/lst4_work/
+*.npy
