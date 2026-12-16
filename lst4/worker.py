@@ -127,11 +127,27 @@ def load_pipeline(ls_repo: str, unet_ckpt: str, vae_dir: str, dtype_name: str = 
     return pipe, cfg, dtype
 
 
-def make_image_processor(ls_repo: str, resolution: int, mask_rel: str = "latentsync/utils/mask.png"):
+def resolve_mask_path(ls_repo: str, mask_path: str = "latentsync/utils/mask.png") -> str:
+    """The UNet config's data.mask_image_path is relative to the LatentSync checkout (upstream resolves it against
+    the working directory). Resolve it against ls_repo, and fail with a clear message instead of OpenCV's
+    `!_src.empty()` assertion when the file is missing or cannot be decoded."""
+    import cv2
+
+    p = mask_path if os.path.isabs(mask_path) else os.path.join(ls_repo, mask_path)
+    if not os.path.isfile(p):
+        raise FileNotFoundError(f"mask image not found: {p}")
+    if cv2.imread(p) is None:
+        raise RuntimeError(f"OpenCV cannot decode the mask image {p} ({os.path.getsize(p)} bytes). If the log shows "
+                           f"'libpng error: bad parameters to zlib', another library loaded an incompatible zlib "
+                           f"before cv2 (see lst4/compat.py).")
+    return p
+
+
+def make_image_processor(ls_repo: str, resolution: int, mask_path: str = "latentsync/utils/mask.png"):
     """ImageProcessor without a face detector (device='cpu' skips it): faces are already aligned."""
     from latentsync.utils.image_processor import ImageProcessor, load_fixed_mask
 
-    mask = load_fixed_mask(resolution, os.path.join(ls_repo, mask_rel))
+    mask = load_fixed_mask(resolution, resolve_mask_path(ls_repo, mask_path))
     return ImageProcessor(resolution, device="cpu", mask_image=mask)
 
 
@@ -151,7 +167,8 @@ def main(job_path: str) -> int:
         pipe, cfg, dtype = load_pipeline(job["ls_repo"], job["unet_ckpt"], job["vae_dir"], job["dtype"],
                                          job["vae_slicing"], job["deepcache"], job.get("device", "cuda"),
                                          job.get("unet_config"))
-        ip = make_image_processor(job["ls_repo"], cfg.data.resolution)
+        ip = make_image_processor(job["ls_repo"], cfg.data.resolution,
+                                  cfg.data.get("mask_image_path", "latentsync/utils/mask.png"))
         res["loadSec"] = round(time.time() - t0, 1)
         if torch.cuda.is_available():
             res["weightsGiB"] = round(torch.cuda.memory_allocated() / 2 ** 30, 2)

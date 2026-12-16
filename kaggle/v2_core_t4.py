@@ -124,6 +124,19 @@ def _():
         assert got == want, f"sha256 mismatch: {rel} {got}"
 
 
+@step("canary")
+def _():
+    # The failure of stress run v1 (libpng/zlib clash -> mask unreadable in the worker) in seconds, on this env.
+    code = ("import json, sys; from lst4.compat import ensure_latentsync_importable; "
+            f"ensure_latentsync_importable('{WORK_LS}'); "
+            "from omegaconf import OmegaConf; from lst4 import worker; "
+            f"cfg = OmegaConf.load('{WORK_LS}/configs/unet/stage2_512.yaml'); "
+            f"ip = worker.make_image_processor('{WORK_LS}', 512, cfg.data.mask_image_path); "
+            "import decord; m = ip.mask_image; "
+            "print(json.dumps({'mask': list(m.shape), 'max': float(m.max()), 'decord': decord.__file__}))")
+    print(sh(f"cd /tmp && PYTHONPATH={CODE} {PY} -c \"{code}\"", timeout=600))
+
+
 @step("input")
 def _():
     global VIDEO
@@ -155,6 +168,12 @@ def _():
                        capture_output=True, text=True, timeout=7200)
     print(p.stdout[-2000:], p.stderr[-1000:])
     assert p.returncode in (0, 2), p.returncode   # 2 = incomplete (expected after --max-chunks)
+    g = json.load(open(f"{WORK}/generate.json"))
+    bad = [c for c in g["chunks"] if c.get("status") not in ("ok", "cached") and
+           not str(c.get("status", "")).startswith("skipped")]
+    if bad:   # stop now instead of burning quota on a resume that hits the same error
+        print(json.dumps(bad, indent=2, default=str)[-4000:])
+        raise SystemExit(f"first pass failed: {bad[0]['chunk']} {bad[0].get('status')} {bad[0].get('error', '')}")
 
 
 @step("generate_resume")
