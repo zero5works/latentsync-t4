@@ -40,6 +40,62 @@ def check(cond, msg, report):
     print(("PASS " if cond else "FAIL ") + msg, flush=True)
 
 
+def moving_fixture(tmp, base, rate, mode, report):
+    """demo1, 6 s, cropped with a moving + zooming window (head motion), a gray frame-filling box at
+    2.0-2.4 s (no face), resampled to `rate`; prepare (real MediaPipe face + hands, real Whisper), generate
+    (tiny model), compose at the source rate."""
+    import numpy as np
+    from lst4 import compose as C, tracking
+    tag = f"{rate.replace('/', '_')}_{mode}"
+    src = os.path.join(tmp, f"moving_{tag}.mp4")
+    ff("-i", f"{LS}/assets/demo1_video.mp4", "-i", f"{LS}/assets/demo1_audio.wav", "-t", "6", "-filter_complex",
+       "[0:v]crop=w=900:h=1600:x='90+80*sin(2*PI*t/2.5)':y='160+120*sin(2*PI*t/3.1)',scale=540:960,"
+       "drawbox=x=0:y=0:w=iw:h=ih:color=gray:t=fill:enable='between(t,2.0,2.4)'[v]",
+       "-map", "[v]", "-map", "1:a", "-r", rate, "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p",
+       "-c:a", "aac", "-b:a", "128k", src)
+    cfg = {**base, "work": os.path.join(tmp, f"wm_{tag}"), "video": src, "fps_mode": mode,
+           "hand_model": f"{LS}/checkpoints/hand_landmarker.task", "x264_preset": "ultrafast"}
+    pipeline.prepare(cfg, log=lambda *_: None)
+    g = pipeline.generate(cfg, log=lambda *_: None)
+    tr = dict(np.load(os.path.join(cfg["work"], "track.npz")))
+    tl = timeline.Timeline.from_dict(json.load(open(os.path.join(cfg["work"], "timeline.json"))))
+    aff = tracking.affine_sequence(tracking.fill_invalid(tr["lm3_src"], tr["geom_ok_src"]), 256)
+    from latentsync.utils.image_processor import load_fixed_mask
+    alpha = C.lower_face_alpha(load_fixed_mask(256, f"{LS}/latentsync/utils/mask.png")[0].numpy())
+    import cv2
+    seen = {"ext": 0, "pass": 0, "above": 0}
+
+    def sink(i, s_, o, w):
+        ch = (o != s_).any(axis=2)
+        if w == 0:
+            seen["pass"] += int(ch.sum())
+            return
+        M = C.aligned_matrix(aff[i], 256)
+        a = cv2.warpAffine(alpha, M, (s_.shape[1], s_.shape[0]), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
+                           borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+        seen["ext"] += int((ch & (a == 0)).sum())
+        q = np.argwhere(ch)[:, ::-1].astype(np.float64) @ M[:, :2].T + M[:, 2]
+        seen["above"] += int((q[:, 1] < 0.45 * 256 - 1.5).sum()) if len(q) else 0
+
+    info = C.compose(cfg, os.path.join(tmp, f"composed_{tag}.mp4"), frame_sink=sink)
+    gap = [i for i in range(tl.n_src) if 2.0 <= i / float(tl.rate) < 2.4]
+    fr = np.load(os.path.join(cfg["work"], "compose_frames.npz"))
+    name = f"[{rate} {mode}]"
+    check(g["complete"] and tl.infer_rate == (rate if mode == "native" else "25"),
+          f"{name} generated {tl.n25} inference frames at {tl.infer_rate} fps", report)
+    check(info["framesMatch"] and info["outFrames"] == tl.n_src,
+          f"{name} output frames {info['outFrames']} == source frames {tl.n_src}", report)
+    check(info["ptsMonotonic"] and info["outRate"] == rate, f"{name} pts monotonic, rate {info['outRate']}", report)
+    check(abs(info["avEndSkewFrames"]) <= 1, f"{name} A/V end skew {info['avEndSkewMs']} ms", report)
+    check(seen["ext"] == 0 and seen["above"] == 0,
+          f"{name} pre-encode: 0 changed pixels outside the warped mask, 0 above the nose line", report)
+    check(seen["pass"] == 0 and all(fr["weight"][i] == 0 for i in gap),
+          f"{name} faceless gap {len(gap)} frames passed through unchanged "
+          f"(no-face frames {info['noFaceFrames']}, bad intervals {info['badIntervalsSec']})", report)
+    return {"tag": tag, **{k: info[k] for k in ("frames", "patched", "passthrough", "ramped", "badIntervalsSec",
+                                                  "noFaceFrames", "handFrames", "avEndSkewMs", "sec")}}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=None)
@@ -138,6 +194,11 @@ def main():
     check(pv["ptsMonotonic"], "preview pts strictly increasing", report)
     check(abs(pv["avEndSkewFrames"]) <= 1, f"A/V end skew {pv['avEndSkewMs']} ms ({pv['avEndSkewFrames']} frames)",
           report)
+
+    # 8. day 3: source-rate delivery (M+) on moving faces at 29.97 and 30 fps, with a faceless gap
+    for rate, mode in (("30000/1001", "keep"), ("30", "keep"), ("30000/1001", "native")):
+        r = moving_fixture(tmp, base, rate, mode, report)
+        report.setdefault("compose", []).append(r)
 
     report["totalSec"] = round(time.time() - t_all, 1)
     ok = all(c["ok"] for c in report["checks"])

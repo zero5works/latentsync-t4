@@ -72,10 +72,19 @@ class VideoInfo:
     cfr: bool
     start: Fraction      # first frame pts (seconds)
     max_jitter: Fraction  # max |delta - 1/rate|, seconds
+    color_space: Optional[str] = None  # ffprobe color_space tag (bt709, smpte170m, ...), None if untagged
 
     @property
     def n(self) -> int:
         return len(self.pts)
+
+    @property
+    def matrix(self) -> str:
+        """YUV<->RGB matrix used for both decoding and encoding, so untouched pixels survive the round trip.
+        Untagged: bt709 for HD (height >= 720), else bt601 (ffmpeg's own convention)."""
+        m = {"bt709": "bt709", "smpte170m": "bt601", "bt470bg": "bt601", "fcc": "fcc", "smpte240m": "smpte240m",
+             "bt2020nc": "bt2020", "bt2020c": "bt2020"}.get(self.color_space or "")
+        return m or ("bt709" if min(self.width, self.height) >= 720 else "bt601")
 
 
 @dataclass
@@ -139,7 +148,7 @@ def _probe_json(args: Sequence[str]) -> dict:
 
 def probe_video(path: str) -> VideoInfo:
     s = _probe_json(["-select_streams", "v:0", "-show_entries",
-                     "stream=width,height,time_base,r_frame_rate:stream_side_data=rotation", path])["streams"]
+                     "stream=width,height,time_base,r_frame_rate,color_space:stream_side_data=rotation", path])["streams"]
     if not s:
         raise ValueError(f"no video stream: {path}")
     s = s[0]
@@ -163,7 +172,9 @@ def probe_video(path: str) -> VideoInfo:
     pts = [t * tb for t in ticks]
     rate = nominal_rate(pts, rfr, tb)
     cfr, jit = classify_cfr(pts, rate, tb)
-    return VideoInfo(path=path, width=w, height=h, pts=pts, rate=rate, cfr=cfr, start=pts[0], max_jitter=jit)
+    cs = s.get("color_space")
+    return VideoInfo(path=path, width=w, height=h, pts=pts, rate=rate, cfr=cfr, start=pts[0], max_jitter=jit,
+                     color_space=None if cs in (None, "unknown", "reserved") else cs)
 
 
 def probe_audio(path: str) -> Optional[AudioInfo]:
@@ -193,10 +204,12 @@ def normalize_to_cfr(src: str, dst: str, rate: Fraction) -> None:
          "-video_track_timescale", str(rate.numerator), "-an", dst])
 
 
-def read_frames(path: str, width: int, height: int) -> Iterator[np.ndarray]:
-    """Decoded frames in presentation order, RGB uint8, one at a time (O(1) memory). No rate conversion."""
+def read_frames(path: str, width: int, height: int, matrix: Optional[str] = None) -> Iterator[np.ndarray]:
+    """Decoded frames in presentation order, RGB uint8, one at a time (O(1) memory). No rate conversion.
+    `matrix` fixes the YUV->RGB matrix (use the same one when encoding)."""
+    mx = f":in_color_matrix={matrix}" if matrix else ""
     cmd = ["ffmpeg", "-v", "error", "-nostdin", "-i", path, "-map", "0:v:0", "-fps_mode", "passthrough",
-           "-vf", f"scale=flags={SWS},format=rgb24", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+           "-vf", f"scale=flags={SWS}{mx},format=rgb24", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     size = width * height * 3
     try:

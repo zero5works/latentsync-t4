@@ -17,25 +17,53 @@ from __future__ import annotations
 
 import os
 import time
-from typing import List, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
 
 from . import media
 
 
-def detect_all(video: media.VideoInfo, model_path: str, log_every: int = 0):
+class HandDetector:
+    """MediaPipe HandLandmarker (Apache-2.0), VIDEO mode, up to two hands, CPU delegate."""
+
+    def __init__(self, model_path: str):
+        import mediapipe as mp
+        from mediapipe.tasks import python as mpp
+        from mediapipe.tasks.python import vision
+
+        self._mp = mp
+        opts = vision.HandLandmarkerOptions(
+            base_options=mpp.BaseOptions(model_asset_path=str(model_path), delegate=mpp.BaseOptions.Delegate.CPU),
+            running_mode=vision.RunningMode.VIDEO, num_hands=2)
+        self._lm = vision.HandLandmarker.create_from_options(opts)
+
+    def detect(self, frame: np.ndarray, ts_ms: int) -> np.ndarray:
+        """(2, 21, 2) pixel coordinates, NaN where no hand."""
+        h, w = frame.shape[:2]
+        img = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=np.ascontiguousarray(frame))
+        r = self._lm.detect_for_video(img, int(ts_ms))
+        out = np.full((2, 21, 2), np.nan, np.float32)
+        for k, hand in enumerate(r.hand_landmarks[:2]):
+            out[k] = [[q.x * w, q.y * h] for q in hand]
+        return out
+
+
+def detect_all(video: media.VideoInfo, model_path: str, log_every: int = 0, hand_model: Optional[str] = None):
+    """One decode pass: face landmarks (3 alignment points + box) and, optionally, hand landmarks per frame."""
     from .mp_face import MPFaceDetector, landmarks3
 
     det = MPFaceDetector(model_path=model_path)
+    hands_det = HandDetector(hand_model) if hand_model else None
     n = video.n
     lm3 = np.zeros((n, 3, 2), np.float32)
     bbox = np.zeros((n, 4), np.int32)
     valid = np.zeros(n, bool)
+    hands = np.full((n, 2, 21, 2), np.nan, np.float32)
     last = -1
     count = 0
     t0 = time.time()
-    for i, frame in enumerate(media.read_frames(video.path, video.width, video.height)):
+    for i, frame in enumerate(media.read_frames(video.path, video.width, video.height, video.matrix)):
         if i >= n:
             raise RuntimeError(f"decoder returned more frames than probed ({n})")
         ts = int(round(float(video.pts[i] - video.start) * 1000))
@@ -47,11 +75,42 @@ def detect_all(video: media.VideoInfo, model_path: str, log_every: int = 0):
             lm3[i] = landmarks3(l106)
             bbox[i] = b
             valid[i] = True
+        if hands_det is not None:
+            hands[i] = hands_det.detect(frame, ts)
         if log_every and (i + 1) % log_every == 0:
             print(f"  tracked {i + 1}/{n} frames, {(i + 1) / (time.time() - t0):.1f} fps", flush=True)
     if count != n:
         raise RuntimeError(f"decoded {count} frames, probed {n}")
-    return lm3, bbox, valid
+    return lm3, bbox, valid, hands
+
+
+def geometry_flags(lm3: np.ndarray, valid: np.ndarray, jump_thr: float = 0.3, yaw_thr: float = 0.6):
+    """Per-frame flags for landmarks that are present but not trustworthy.
+
+    d = distance between the two brow centers (face scale).
+    jump: some alignment point moved more than jump_thr * d since the previous valid frame (tracking glitch).
+    yaw:  nose center offset from the brow midpoint, perpendicular to the brow line, divided by d, above
+          yaw_thr (strong head turn; LatentSync was trained on near-frontal faces).
+    Returns (jump, yaw_ratio) arrays; yaw_ratio is NaN on invalid frames.
+    """
+    n = len(lm3)
+    jump = np.zeros(n, bool)
+    yaw = np.full(n, np.nan, np.float32)
+    prev = None
+    for i in range(n):
+        if not valid[i]:
+            continue
+        a, b, c = lm3[i].astype(np.float64)
+        d = np.linalg.norm(b - a)
+        if d < 1e-6:
+            jump[i] = True
+            continue
+        u = (b - a) / d
+        yaw[i] = abs(float(np.dot(c - (a + b) / 2, u))) / d
+        if prev is not None and np.max(np.linalg.norm(lm3[i] - lm3[prev], axis=1)) > jump_thr * d:
+            jump[i] = True
+        prev = i
+    return jump, yaw, yaw > yaw_thr
 
 
 def fill_invalid(lm: np.ndarray, valid: np.ndarray) -> np.ndarray:
@@ -120,23 +179,35 @@ def warp_face(restorer, frame: np.ndarray, affine: np.ndarray, resolution: int) 
     return cv2.resize(face, (resolution, resolution), interpolation=cv2.INTER_LANCZOS4)
 
 
-def build(video: media.VideoInfo, src_of_25: Sequence[int], model_path: str, track_path: str, faces_path: str,
-          resolution: int = 512, log_every: int = 250) -> dict:
+def build(video: media.VideoInfo, src_of_infer: Sequence[int], model_path: str, track_path: str, faces_path: str,
+          resolution: int = 512, log_every: int = 250, hand_model: Optional[str] = None, jump_thr: float = 0.3,
+          yaw_thr: float = 0.6) -> dict:
+    """Tracking pass + caches. `src_of_infer` is the inference grid (25 fps, or the source rate in native mode).
+
+    Stored per source frame: lm3_src, bbox_src, valid_src (face found, big enough), hands_src, jump_src, yaw_src,
+    geom_ok_src. Hand occlusion needs the patch region, so composition decides it (lst4/compose.py); tracking
+    only records the hand landmarks. Stored per inference frame: affine25, valid25 (face found and geometry ok
+    at the source frame it came from), src_of_25.
+    """
     t0 = time.time()
-    lm3, bbox, valid = detect_all(video, model_path, log_every)
+    lm3, bbox, valid, hands = detect_all(video, model_path, log_every, hand_model)
     t_det = time.time() - t0
-    s25 = np.asarray(src_of_25, np.int64)
-    valid25 = valid[s25]
+    jump, yaw, yaw_bad = geometry_flags(lm3, valid, jump_thr, yaw_thr)
+    geom_ok = valid & ~jump & ~yaw_bad
+    s25 = np.asarray(src_of_infer, np.int64)
+    valid25 = geom_ok[s25]
+    if not geom_ok.any():
+        raise RuntimeError("no usable face in any frame")
     lm25 = fill_invalid(lm3[s25], valid25)
     aff25 = affine_sequence(lm25, resolution)
 
-    # Second decode pass: warp the selected source frames. A source frame can feed several 25 fps frames
+    # Second decode pass: warp the selected source frames. A source frame can feed several inference frames
     # (sources below 25 fps); s25 is non-decreasing, so one forward pass suffices.
     restorer = make_restorer(resolution)
     faces = np.lib.format.open_memmap(faces_path + ".tmp.npy", mode="w+", dtype=np.uint8,
                                       shape=(len(s25), resolution, resolution, 3))
     j = 0
-    for i, frame in enumerate(media.read_frames(video.path, video.width, video.height)):
+    for i, frame in enumerate(media.read_frames(video.path, video.width, video.height, video.matrix)):
         while j < len(s25) and s25[j] == i:
             faces[j] = warp_face(restorer, frame, aff25[j], resolution)
             j += 1
@@ -147,9 +218,14 @@ def build(video: media.VideoInfo, src_of_25: Sequence[int], model_path: str, tra
     faces.flush()
     del faces
     os.replace(faces_path + ".tmp.npy", faces_path)
-    np.savez(track_path + ".tmp.npz", lm3_src=lm3, bbox_src=bbox, valid_src=valid, affine25=aff25, valid25=valid25,
-             src_of_25=s25)
+    np.savez(track_path + ".tmp.npz", lm3_src=lm3, bbox_src=bbox, valid_src=valid, hands_src=hands, jump_src=jump,
+             yaw_src=yaw, geom_ok_src=geom_ok, affine25=aff25, valid25=valid25, src_of_25=s25)
     os.replace(track_path + ".tmp.npz", track_path)
+    has_hand = ~np.isnan(hands[:, :, 0, 0]).all(1)
     return {"detectSec": round(t_det, 1), "totalSec": round(time.time() - t0, 1),
-            "validSrc": int(valid.sum()), "nSrc": int(len(valid)), "valid25": int(valid25.sum()), "n25": len(s25),
-            "invalid25": invalid_intervals(valid25.tolist())}
+            "validSrc": int(valid.sum()), "nSrc": int(len(valid)), "jumpSrc": int(jump.sum()),
+            "yawBadSrc": int(yaw_bad.sum()), "yawP50": float(np.nanmedian(yaw)) if valid.any() else None,
+            "yawP99": float(np.nanpercentile(yaw, 99)) if valid.any() else None,
+            "handFramesSrc": int(has_hand.sum()) if hand_model else None,
+            "valid25": int(valid25.sum()), "n25": len(s25),
+            "invalidSrc": invalid_intervals(geom_ok.tolist()), "invalid25": invalid_intervals(valid25.tolist())}

@@ -26,16 +26,36 @@ def duration_of(n_src: int, rate: Fraction) -> Fraction:
     return Fraction(n_src) / rate
 
 
-def n_infer_frames(n_src: int, rate: Fraction, fps: int = INFER_FPS) -> int:
-    return math.ceil(duration_of(n_src, rate) * fps)
+def n_infer_frames(n_src: int, rate: Fraction, fps=INFER_FPS) -> int:
+    return math.ceil(duration_of(n_src, rate) * Fraction(fps))
 
 
-def src_index_for_infer(j: int, n_src: int, rate: Fraction, fps: int = INFER_FPS) -> int:
-    return min(n_src - 1, half_up(Fraction(j, fps) * rate))
+def src_index_for_infer(j: int, n_src: int, rate: Fraction, fps=INFER_FPS) -> int:
+    return min(n_src - 1, half_up(Fraction(j) / Fraction(fps) * rate))
 
 
-def infer_to_src_map(n_src: int, rate: Fraction, fps: int = INFER_FPS) -> List[int]:
+def infer_to_src_map(n_src: int, rate: Fraction, fps=INFER_FPS) -> List[int]:
     return [src_index_for_infer(j, n_src, rate, fps) for j in range(n_infer_frames(n_src, rate, fps))]
+
+
+def src_to_infer_map(n_src: int, rate: Fraction, n_infer: int, fps=INFER_FPS) -> List[int]:
+    """Delivery side (M+): every source frame i at t_i = i / rate takes the nearest inference frame
+    round(t_i * fps), clipped. For fps == rate (native mode) this is the identity."""
+    f = Fraction(fps)
+    return [min(n_infer - 1, half_up(Fraction(i) / rate * f)) for i in range(n_src)]
+
+
+FPS_MODES = ("keep", "native")
+
+
+def infer_rate_for(mode: str, src_rate: Fraction) -> Fraction:
+    """keep: infer at 25 fps (the rate LatentSync was trained at), deliver at the source rate (M+).
+    native (experimental): infer directly at the source rate; the 16-frame window then spans 16 / rate s."""
+    if mode == "keep":
+        return Fraction(INFER_FPS)
+    if mode == "native":
+        return Fraction(src_rate)
+    raise ValueError(f"fps mode must be one of {FPS_MODES}")
 
 
 class DurationMismatch(ValueError):
@@ -66,10 +86,16 @@ class Timeline:
     audio_samples: int
     audio16k_samples: int
     normalized: bool
+    infer_rate: str = "25"   # rate of the inference grid; fields n25/src_of_25 describe that grid
+    fps_mode: str = "keep"
 
     @property
     def rate(self) -> Fraction:
         return Fraction(self.rate_src)
+
+    @property
+    def irate(self) -> Fraction:
+        return Fraction(self.infer_rate)
 
     @property
     def dur(self) -> Fraction:

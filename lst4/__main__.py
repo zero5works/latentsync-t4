@@ -26,13 +26,15 @@ def build_cfg(a) -> dict:
         "resolution": 512, "whisper_stride": a.whisper_stride, "chunk": a.chunk, "steps": a.steps,
         "guidance": a.guidance, "seed": a.seed, "dtype": "fp16", "deepcache": not a.no_deepcache,
         "vae_slicing": True, "ref_frames": ref, "retries": a.retries, "crf": a.crf, "device": a.device,
-        "worker_timeout": a.worker_timeout, "unet_config": a.unet_config,
+        "worker_timeout": a.worker_timeout, "unet_config": a.unet_config, "fps_mode": a.fps_mode,
+        "hand_model": a.hand_model or (os.path.join(ck, "hand_landmarker.task")
+                                       if os.path.exists(os.path.join(ck, "hand_landmarker.task")) else None),
     }
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="lst4", description=__doc__)
-    ap.add_argument("stage", choices=("prepare", "generate", "preview", "run"))
+    ap.add_argument("stage", choices=("prepare", "generate", "preview", "compose", "run"))
     ap.add_argument("--latentsync", required=True, help="LatentSync checkout at a229c39 with checkpoints/")
     ap.add_argument("--video", required=True)
     ap.add_argument("--audio", help="audio to sync to (default: the video's own audio)")
@@ -41,6 +43,11 @@ def main(argv=None) -> int:
     ap.add_argument("--unet-config", help="UNet yaml (default: LatentSync's configs/unet/stage2_512.yaml)")
     ap.add_argument("--unet"), ap.add_argument("--vae"), ap.add_argument("--whisper"), ap.add_argument("--face-model")
     ap.add_argument("--fps", help="force CFR normalization to this rate, e.g. 30000/1001")
+    ap.add_argument("--fps-mode", choices=("keep", "native"), default="keep",
+                    help="keep: infer at 25 fps, deliver at the source rate with per-frame inverse warp (M+). "
+                         "native: EXPERIMENTAL, infer at the source rate (for 20 s A/B tests)")
+    ap.add_argument("--hand-model", help="MediaPipe hand_landmarker.task: pass frames through where a hand "
+                                         "covers the mouth region (default: checkpoints/hand_landmarker.task if present)")
     ap.add_argument("--length-tol", default="0.25", help="max |audio - video| duration in seconds (default 0.25)")
     ap.add_argument("--allow-length-mismatch", action="store_true")
     ap.add_argument("--whisper-stride", type=int, default=2400, help="mel frames between 30 s windows (2400 = 24 s)")
@@ -64,10 +71,15 @@ def main(argv=None) -> int:
         print(json.dumps({"complete": s["complete"], "memory": s["memory"], "stopped": s.get("stopped")}, indent=2))
         if not s["complete"]:
             return 2
-    if a.stage in ("preview", "run"):
+    if a.stage == "preview":
         if not a.out:
-            ap.error("--out is required for preview/run")
+            ap.error("--out is required for preview")
         print(json.dumps(pipeline.preview(cfg, a.out), indent=2))
+    if a.stage in ("compose", "run"):
+        if not a.out:
+            ap.error("--out is required for compose/run")
+        from . import compose
+        print(json.dumps(compose.compose(cfg, a.out), indent=2))
     return 0
 
 

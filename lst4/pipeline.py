@@ -29,7 +29,7 @@ from .memwatch import MemWatch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(HERE)
-CODE_FILES = ("worker.py", "whisper_feats.py", "plan.py", "tracking.py", "mp_face.py", "timeline.py")
+CODE_FILES = ("worker.py", "whisper_feats.py", "plan.py", "tracking.py", "mp_face.py", "timeline.py", "compat.py")
 
 
 def _p(work: str, *names: str) -> str:
@@ -93,19 +93,25 @@ def prepare(cfg: dict, log=print) -> dict:
                              cfg["allow_length_mismatch"])
     n_master = media.prepare_audio(aud, ref_start, dur, _p(work, "audio_master.wav"))
     n16 = media.prepare_audio(aud, ref_start, dur, _p(work, "audio_16k.wav"), sample_rate=16000, mono=True)
-    s25 = timeline.infer_to_src_map(video.n, video.rate)
+    mode = cfg.get("fps_mode", "keep")
+    irate = timeline.infer_rate_for(mode, video.rate)
+    s25 = timeline.infer_to_src_map(video.n, video.rate, irate)
     tl = timeline.Timeline(n_src=video.n, rate_src=str(video.rate), duration=str(dur), n25=len(s25), src_of_25=s25,
                            video_start=str(video.start), audio_offset=str(offset), audio_sr=aud.sample_rate,
-                           audio_samples=n_master, audio16k_samples=n16, normalized=normalized)
+                           audio_samples=n_master, audio16k_samples=n16, normalized=normalized,
+                           infer_rate=str(irate), fps_mode=mode)
     media.write_json(_p(work, "timeline.json"), tl.to_dict())
-    log(f"timeline: {float(dur):.3f} s, {video.n} source frames -> {len(s25)} frames at 25 fps; "
+    log(f"timeline: {float(dur):.3f} s, {video.n} source frames -> {len(s25)} inference frames at {irate} fps "
+        f"(fps mode {mode}); "
         f"audio offset {float(offset) * 1000:+.1f} ms")
 
     from . import tracking, whisper_feats
     log("tracking faces (one continuous pass) ...")
     tr = tracking.build(video, s25, cfg["face_model"], _p(work, "track.npz"), _p(work, "faces25.npy"),
-                        cfg["resolution"])
-    log(f"  faces in {tr['validSrc']}/{tr['nSrc']} source frames; invalid 25 fps intervals: {tr['invalid25']}")
+                        cfg["resolution"], hand_model=cfg.get("hand_model"), jump_thr=cfg.get("jump_thr", 0.3),
+                        yaw_thr=cfg.get("yaw_thr", 0.6))
+    log(f"  faces in {tr['validSrc']}/{tr['nSrc']} source frames; landmark jumps {tr['jumpSrc']}, strong yaw "
+        f"{tr['yawBadSrc']}, frames with hands {tr['handFramesSrc']}; unusable source intervals {tr['invalidSrc']}")
 
     import torch
     from latentsync.whisper.whisper import load_model
@@ -148,7 +154,7 @@ def chunk_jobs(cfg: dict):
                                     "ref_frames")}
     common = {"inputs": prep["inputs"], "caches": prep["sha256"], "models": models, "code": code_hash(),
               "latentsync": ls_commit(cfg["ls_repo"]), "settings": settings,
-              "timeline": {"rate": tl.rate_src, "n_src": tl.n_src, "n25": tl.n25}}
+              "timeline": {"rate": tl.rate_src, "n_src": tl.n_src, "n25": tl.n25, "infer_rate": tl.infer_rate}}
     jobs = []
     for c in chunks:
         key = plan.cache_key(**common, frames=[c.start, c.end, c.frames[-1], len(c.frames)])
@@ -185,7 +191,8 @@ def generate(cfg: dict, log=print, max_chunks: Optional[int] = None, verify: boo
                    "result_path": os.path.join(os.path.abspath(jd), "result.json"),
                    **{k: cfg[k] for k in ("ls_repo", "unet_ckpt", "vae_dir", "dtype", "vae_slicing", "deepcache",
                                           "steps", "guidance", "seed", "ref_frames")},
-                   "unet_config": cfg.get("unet_config"), "device": cfg.get("device", "cuda")}
+                   "unet_config": cfg.get("unet_config"), "device": cfg.get("device", "cuda"),
+                   "infer_fps": float(tl.irate)}
             media.write_json(os.path.join(jd, "job.json"), job)
             for attempt in range(1 + cfg["retries"]):
                 res = _run_worker(cfg, jd, mw, c.name, log)
@@ -315,20 +322,23 @@ def preview(cfg: dict, out_path: str, log=print, device: Optional[str] = None) -
         raise RuntimeError(f"encode failed rc={rc}: {err[-1500:]}")
     if j != tl.n25:
         raise RuntimeError(f"wrote {j} of {tl.n25} frames")
-    info = {"frames": j, "sec": round(time.time() - t0, 1), "out": out_path, **check_output(out_path, tl)}
+    info = {"frames": j, "sec": round(time.time() - t0, 1), "out": out_path,
+            **check_output(out_path, tl.n25, tl.irate)}
     media.write_json(_p(work, "preview.json"), info)
     return info
 
 
-def check_output(path: str, tl: timeline.Timeline, fps: int = 25) -> dict:
-    """Frame count, timestamp monotonicity, A/V end skew of an encoded output."""
+def check_output(path: str, expected_frames: int, rate) -> dict:
+    """Frame count, timestamp monotonicity, A/V end skew of an encoded output at `rate` fps."""
+    rate = Fraction(rate)
     v = media.probe_video(path)
     a = media.probe_audio(path)
     pts = v.pts
     mono = all(b > a_ for a_, b in zip(pts, pts[1:]))
-    v_end = v.pts[-1] + Fraction(1, fps)
+    v_end = v.pts[-1] + 1 / rate
     a_end = (a.start + a.duration) if a else None
-    return {"outFrames": v.n, "expectedFrames": tl.n25, "framesMatch": v.n == tl.n25, "ptsMonotonic": mono,
-            "videoEndSec": float(v_end), "audioEndSec": None if a is None else float(a_end),
+    return {"outFrames": v.n, "expectedFrames": expected_frames, "framesMatch": v.n == expected_frames,
+            "ptsMonotonic": mono, "outRate": str(v.rate), "videoEndSec": float(v_end),
+            "audioEndSec": None if a is None else float(a_end),
             "avEndSkewMs": None if a is None else round(float(a_end - v_end) * 1000, 2),
-            "avEndSkewFrames": None if a is None else round(float((a_end - v_end) * fps), 3)}
+            "avEndSkewFrames": None if a is None else round(float((a_end - v_end) * rate), 3)}

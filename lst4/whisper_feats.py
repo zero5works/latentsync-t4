@@ -127,8 +127,9 @@ def _slicer(embedding_dim: int, audio_feat_length=(2, 2)):
     return a
 
 
-def frame_windows(features, frame_indices: Sequence[int], fps: int = 25, audio_feat_length=(2, 2)):
-    """Exactly len(frame_indices) audio windows, one per global 25 fps frame, via upstream's get_sliced_feature."""
+def frame_windows(features, frame_indices: Sequence[int], fps: float = 25, audio_feat_length=(2, 2)):
+    """Exactly len(frame_indices) audio windows, one per global inference frame, via upstream's get_sliced_feature
+    (center row int(j * 50 / fps); fps is the inference rate: 25, or the source rate in native mode)."""
     import torch
 
     sl = _slicer(features.shape[-1], audio_feat_length)

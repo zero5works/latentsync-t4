@@ -37,7 +37,7 @@ def group_seed(seed: int, group: int) -> int:
 def generate_frames(pipe, image_processor, faces, features, frames: Sequence[int], first_group: int, *,
                     steps: int = 10, guidance: float = 1.5, seed: int = 1247, dtype=None, device=None,
                     resolution: int = 512, ref_frames: Optional[Sequence[int]] = None, num_frames: int = 16,
-                    progress=None) -> np.ndarray:
+                    progress=None, fps: float = 25) -> np.ndarray:
     """Generate len(frames) faces (uint8, (N, R, R, 3)). `faces` is the (n25, R, R, 3) uint8 cache (memmap ok),
     `features` the global Whisper rows (n_rows, L, C). len(frames) must be a multiple of num_frames."""
     import torch
@@ -66,7 +66,7 @@ def generate_frames(pipe, image_processor, faces, features, frames: Sequence[int
             gen = torch.Generator(device=device).manual_seed(group_seed(seed, g))
             noise_gen = torch.Generator(device=device).manual_seed(group_seed(seed, -1))
 
-            audio = frame_windows(features, idx).to(device, dtype=dtype)
+            audio = frame_windows(features, idx, fps).to(device, dtype=dtype)
             if cfg:
                 audio = torch.cat([torch.zeros_like(audio), audio])
             batch = torch.from_numpy(np.ascontiguousarray(faces[idx]))
@@ -180,7 +180,7 @@ def main(job_path: str) -> int:
         t1 = time.time()
         out = generate_frames(pipe, ip, faces, features, job["frames"], job["first_group"], steps=job["steps"],
                               guidance=job["guidance"], seed=job["seed"], dtype=dtype, resolution=cfg.data.resolution,
-                              ref_frames=job.get("ref_frames"),
+                              ref_frames=job.get("ref_frames"), fps=job.get("infer_fps", 25),
                               progress=lambda a, b: print(f"[{job['name']}] group {a}/{b}", flush=True))
         res["genSec"] = round(time.time() - t1, 1)
         res["framesPerSec"] = round(len(job["frames"]) / max(res["genSec"], 1e-9), 3)
