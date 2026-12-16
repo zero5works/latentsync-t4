@@ -216,6 +216,8 @@ def generate(cfg: dict, log=print, max_chunks: Optional[int] = None, verify: boo
         summary["complete"] = all(cache.is_complete(chunks_dir, c.name, k, verify=False) for c, k in jobs)
         summary["memory"] = memory_summary(summary["chunks"])
         media.write_json(_p(work, "generate.json"), summary)
+        with open(_p(work, "generate_runs.jsonl"), "a") as f:   # every pass, not only the last one
+            f.write(json.dumps(summary, default=str) + "\n")
     return summary
 
 
