@@ -23,7 +23,7 @@ import signal
 import subprocess
 import time
 
-DATA = glob.glob("/kaggle/input/*/clip.mov")[0].rsplit("/", 1)[0]
+DATA = sorted(glob.glob("/kaggle/input/**/clip.mov", recursive=True))[0].rsplit("/", 1)[0]  # mount layout varies
 LS_COMMIT = "a229c3948406bc2cf6eaf4873e662e70c6a04746"
 HF_REV = {"ByteDance/LatentSync-1.6": "c42c7e6c8e9c213626389fa7d9a3c444b8536353",
           "stabilityai/sd-vae-ft-mse": "31f26fdeee1355a5c34592e401dd41e45d25a493"}
