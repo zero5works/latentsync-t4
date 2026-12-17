@@ -37,7 +37,7 @@ def group_seed(seed: int, group: int) -> int:
 def generate_frames(pipe, image_processor, faces, features, frames: Sequence[int], first_group: int, *,
                     steps: int = 10, guidance: float = 1.5, seed: int = 1247, dtype=None, device=None,
                     resolution: int = 512, ref_frames: Optional[Sequence[int]] = None, num_frames: int = 16,
-                    progress=None, fps: float = 25) -> np.ndarray:
+                    progress=None, fps: float = 25, rng_mode: str = "group") -> np.ndarray:
     """Generate len(frames) faces (uint8, (N, R, R, 3)). `faces` is the (n25, R, R, 3) uint8 cache (memmap ok),
     `features` the global Whisper rows (n_rows, L, C). len(frames) must be a multiple of num_frames."""
     import torch
@@ -59,12 +59,23 @@ def generate_frames(pipe, image_processor, faces, features, frames: Sequence[int
         ref_pixels_fixed, _, _ = image_processor.prepare_masks_and_masked_images(
             torch.from_numpy(np.ascontiguousarray(faces[list(ref_frames)])), affine_transform=False)
 
+    all_noise = None
+    if rng_mode == "global":
+        # Upstream's random stream, for parity checks: seed once, draw one noise image for all frames from the
+        # global RNG, then the VAE samples of every group from the same global stream (chunk-dependent).
+        torch.manual_seed(seed)
+        all_noise = pipe.prepare_latents(len(frames), n_lat, resolution, resolution, dtype, device, None)
+    elif rng_mode != "group":
+        raise ValueError("rng_mode must be 'group' or 'global'")
     with torch.no_grad():
         for k in range(len(frames) // num_frames):
             g = first_group + k
             idx = list(frames[k * num_frames:(k + 1) * num_frames])
-            gen = torch.Generator(device=device).manual_seed(group_seed(seed, g))
-            noise_gen = torch.Generator(device=device).manual_seed(group_seed(seed, -1))
+            if rng_mode == "group":
+                gen = torch.Generator(device=device).manual_seed(group_seed(seed, g))
+                noise_gen = torch.Generator(device=device).manual_seed(group_seed(seed, -1))
+            else:
+                gen = noise_gen = None
 
             audio = frame_windows(features, idx, fps).to(device, dtype=dtype)
             if cfg:
@@ -76,7 +87,10 @@ def generate_frames(pipe, image_processor, faces, features, frames: Sequence[int
                 masks, masked_pixel_values, resolution, resolution, dtype, device, gen, cfg)
             cond = ref_pixels_fixed if ref_pixels_fixed is not None else ref_pixel_values
             ref_latents = pipe.prepare_image_latents(cond, device, dtype, gen, cfg)
-            latents = pipe.prepare_latents(num_frames, n_lat, resolution, resolution, dtype, device, noise_gen)
+            if all_noise is not None:
+                latents = all_noise[:, :, k * num_frames:(k + 1) * num_frames]
+            else:
+                latents = pipe.prepare_latents(num_frames, n_lat, resolution, resolution, dtype, device, noise_gen)
             extra = pipe.prepare_extra_step_kwargs(gen, 0.0)
 
             for t in timesteps:
