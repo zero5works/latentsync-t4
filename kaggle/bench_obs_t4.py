@@ -226,9 +226,16 @@ def _():
     R["ab"] = json.load(open(f"{OUT}/ab_keep_native.json"))
 
 
+REUSE_V1 = os.path.exists(f"{DATA}/v1_w20.mp4")  # v1 is unchanged: reuse a previous run's output + stats
+
+
 @step("v1_window")
 def _():
-    R["v1_w20"] = v1_run("v1_w20", f"{W}/w20.mp4", f"{W}/w20.wav", guard=True)
+    if REUSE_V1:
+        shutil.copy(f"{DATA}/v1_w20.mp4", f"{OUT}/v1_w20.mp4")
+        R["v1_w20"] = {**json.load(open(f"{DATA}/v1_prev.json"))["v1_w20"], "reused": True}
+    else:
+        R["v1_w20"] = v1_run("v1_w20", f"{W}/w20.mp4", f"{W}/w20.wav", guard=True)
 
 
 @step("bench_window")
@@ -245,7 +252,10 @@ def _():
 
 @step("v1_full")
 def _():
-    R["v1_full"] = v1_run("v1_full", f"{W}/clip.mov", f"{W}/clip.wav", guard=True)
+    if REUSE_V1:
+        R["v1_full"] = {**json.load(open(f"{DATA}/v1_prev.json"))["v1_full"], "reused": True}
+    else:
+        R["v1_full"] = v1_run("v1_full", f"{W}/clip.mov", f"{W}/clip.wav", guard=True)
 
 
 R["times"] = T
