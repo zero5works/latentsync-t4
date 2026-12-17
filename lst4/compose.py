@@ -11,8 +11,10 @@ For every source frame i (at its own rational rate):
 
 The lower-face alpha is LatentSync's generated region (mask.png == 0) below the nose line, eroded and feathered,
 then multiplied by the hard region again: it is exactly 0 on and outside the region boundary, and exactly 0 above
-the nose line (eyes, brows, glasses). Pixels with alpha == 0 are copied from the decoded source frame without any
-arithmetic, so the difference to the source before encoding is 0 there by construction.
+the nose line (eyes, brows, glasses). In the frame it is further limited to the face's own silhouette (MediaPipe
+face oval of that frame, see oval_limit), so it never reaches shirt or background beside the jaw. Pixels with
+alpha == 0 are copied from the decoded source frame without any arithmetic, so the difference to the source
+before encoding is 0 there by construction.
 
 Color: the generated region drifts in color (VAE). The source frame is warped into the aligned space too, the Lab
 mean difference is measured in the seam band (0 < alpha < 0.5) and applied to the patch with a ramp that is 0 in
@@ -87,6 +89,33 @@ def mouth_protect_ramp(R: int, center=(0.5, 0.66), axes=(0.2, 0.11), reach: floa
     inside = (((xx - center[0]) / axes[0]) ** 2 + ((yy - center[1]) / axes[1]) ** 2) <= 1
     d = cv2.distanceTransform((~inside).astype(np.uint8), cv2.DIST_L2, 5) / R
     return np.clip(d / reach, 0, 1).astype(np.float32)
+
+
+def oval_limit(oval: np.ndarray, roi, side: float = 0.97, below: float = 1.06, feather_frac: float = 0.012):
+    """Soft mask (ROI-sized float32) of the face silhouette, from MediaPipe's 36 face-oval points in frame pixels.
+
+    The patch must not leave the face: LatentSync's generated region is nearly as wide as the aligned crop and
+    covers shirt/background beside the jaw in close or tilted shots (OBS clip, 30.10 s). Points are scaled about the
+    oval's center: `side` horizontally (slightly inside the cheeks), `below` downwards for points under the center
+    (room for the jaw to drop when the generated mouth opens wider than the source). Feathered inwards and exactly 0
+    outside the scaled polygon."""
+    import cv2
+
+    x0, y0, x1, y1 = roi
+    c = oval.mean(0)
+    d = oval - c
+    sy = np.where(d[:, 1] > 0, below, 1.0)
+    p = c + d * np.stack([np.full(len(d), side), sy], 1)
+    p = p - np.array([x0, y0], np.float32)
+    hard = np.zeros((y1 - y0, x1 - x0), np.uint8)
+    cv2.fillPoly(hard, [np.round(p).astype(np.int32)], 1)
+    width = float(np.ptp(oval[:, 0]))
+    sig = max(1.0, feather_frac * width)
+    k = int(np.ceil(3 * sig))
+    core = cv2.erode(hard, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1,) * 2))
+    soft = cv2.GaussianBlur(core.astype(np.float32), (0, 0), sig)
+    soft[hard == 0] = 0.0
+    return soft
 
 
 def passthrough_weights(bad: np.ndarray, ramp_frames: int) -> np.ndarray:
@@ -175,7 +204,7 @@ class Composer:
         return self.shift
 
     def __call__(self, frame: np.ndarray, G: np.ndarray, M: np.ndarray, weight: float,
-                 color: bool = True, stats: Optional[dict] = None) -> np.ndarray:
+                 color: bool = True, stats: Optional[dict] = None, oval: Optional[np.ndarray] = None) -> np.ndarray:
         """Returns a new frame. Pixels where the warped alpha * weight is 0 are copied from `frame` untouched."""
         import cv2
 
@@ -202,6 +231,8 @@ class Composer:
                            borderMode=cv2.BORDER_REPLICATE).astype(np.float32)
         a = cv2.warpAffine(self.alpha, Mr, size, flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
                            borderMode=cv2.BORDER_CONSTANT, borderValue=0.0) * float(weight)
+        if oval is not None and not np.isnan(oval).any():
+            a *= oval_limit(oval, (x0, y0, x1, y1))
         src = frame[y0:y1, x0:x1]
         blend = src.astype(np.float32) + a[..., None] * (P - src.astype(np.float32))
         sel = a > 0
@@ -290,6 +321,7 @@ def compose(cfg: dict, out_path: str, log=print, frame_sink: Optional[Callable] 
     ramp = int(round(float(cfg.get("ramp_s", 0.2) * tl.rate)))
     w = passthrough_weights(why["bad"], ramp)
 
+    ovals = track.get("oval_src")  # absent in work dirs prepared before the face-oval limit
     num, den = tl.rate.numerator, tl.rate.denominator
     mx = vi.matrix
     enc = ["ffmpeg", "-v", "error", "-y", "-nostdin", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s",
@@ -317,7 +349,8 @@ def compose(cfg: dict, out_path: str, log=print, frame_sink: Optional[Callable] 
                     arr, rng = cache.load(chunks_dir, name), (s, e)
                 G = np.ascontiguousarray(arr[j - rng[0]])
                 st = {}
-                out = comp(frame, G, aligned_matrix(affine_src[i], R), float(w[i]), color=color, stats=st)
+                out = comp(frame, G, aligned_matrix(affine_src[i], R), float(w[i]), color=color, stats=st,
+                           oval=ovals[i] if ovals is not None and cfg.get("oval_limit", True) else None)
                 n_patched += 1
                 if "shift" in st:
                     shifts.append(st["shift"])

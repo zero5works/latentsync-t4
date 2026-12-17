@@ -121,6 +121,7 @@ def main():
         if len(k):
             picks.setdefault(int(k[int(q * (len(k) - 1))]), "typical")
     crops = collections.defaultdict(dict)
+    near = {}
 
     results = {}
     for spec in a.cand:
@@ -173,15 +174,20 @@ def main():
                 sel = (hm > 0) & (am > 0)
                 if sel.any():
                     m["hand"].append(float(np.abs(out[sel].astype(np.int16) - s_[sel]).mean()))
-            if i in picks:
-                crops[i][name] = face_crop(out, lm[i])
-                crops[i]["source"] = face_crop(s_, lm[i])
-                if name == (a.sheet_cols.split(",")[-1] if a.sheet_cols else name):
+            # 25 fps candidates don't hit every source frame: use the nearest matched frame (|i - pick| <= 1)
+            hit = next((p for p in picks if abs(p - i) <= (0 if kind == "src" else 1)
+                        and abs(p - i) < near.get((name, p), 9)), None)
+            if hit is not None:
+                near[(name, hit)] = abs(hit - i)
+                crops[hit][name] = face_crop(out, lm[hit])
+                if kind == "src" or "source" not in crops[hit]:
+                    crops[hit]["source"] = face_crop(sb.get(hit) if sb.get(hit) is not None else s_, lm[hit])
+                if hit is not None and name == (a.sheet_cols.split(",")[-1] if a.sheet_cols else name):
                     dd = np.abs(out.astype(np.int16) - s_.astype(np.int16)).max(2)
                     h = cv2.cvtColor(cv2.applyColorMap(np.clip(dd * 4, 0, 255).astype(np.uint8), cv2.COLORMAP_JET),
                                      cv2.COLOR_BGR2RGB)
                     h[dd == 0] = 0
-                    crops[i]["diff"] = face_crop(h, lm[i])
+                    crops[hit]["diff"] = face_crop(h, lm[hit])
 
         def st(v):
             v = np.array(v)

@@ -53,6 +53,46 @@ def test_passthrough_weights_ramp():
     assert (passthrough_weights(np.zeros(5, bool), 4) == 1).all()
 
 
+def ellipse_oval(cx, cy, rx, ry, n=36):
+    t = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    return np.stack([cx + rx * np.sin(t), cy - ry * np.cos(t)], 1).astype(np.float32)
+
+
+def scaled_poly_mask(oval, shape, side=0.97, below=1.06):
+    c = oval.mean(0)
+    d = oval - c
+    p = c + d * np.stack([np.full(len(d), side), np.where(d[:, 1] > 0, below, 1.0)], 1)
+    m = np.zeros(shape, np.uint8)
+    cv2.fillPoly(m, [np.round(p).astype(np.int32)], 1)
+    return m > 0
+
+
+def test_oval_limit_is_zero_outside_and_soft_inside():
+    from lst4.compose import oval_limit
+    oval = ellipse_oval(200, 150, 60, 80)
+    m = oval_limit(oval, (100, 40, 320, 280))
+    hard = scaled_poly_mask(oval - np.array([100, 40], np.float32), m.shape)
+    assert (m[~hard] == 0).all()
+    assert m.max() == pytest.approx(1.0, abs=1e-3)
+    assert 0 < m[hard].min() < 0.2          # feathered edge, no hard step
+
+
+def test_composer_stays_inside_face_oval(keep):
+    from lst4.compose import Composer, lower_face_alpha, mouth_protect_ramp
+    rng = np.random.RandomState(3)
+    comp = Composer(lower_face_alpha(keep), mouth_protect_ramp(R))
+    frame = rng.randint(0, 255, (360, 480, 3), dtype=np.uint8)
+    G = rng.randint(0, 255, (R, R, 3), dtype=np.uint8)
+    M = similarity(240, 170, 1.0, 0.0)
+    wide = comp(frame, G, M, 1.0)
+    oval = ellipse_oval(240, 190, 70, 120)                    # narrower than the generated region
+    narrow = comp(frame, G, M, 1.0, oval=oval)
+    ch_w, ch_n = (wide != frame).any(2), (narrow != frame).any(2)
+    assert ch_n.sum() < ch_w.sum()                            # the silhouette cut something
+    assert not (ch_n & ~scaled_poly_mask(oval, frame.shape[:2])).any()
+    assert np.array_equal(comp(frame, G, M, 1.0, oval=np.full((36, 2), np.nan, np.float32)), wide)
+
+
 def test_hand_needs_persistence():
     from lst4.compose import persistent
     f = np.array([0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1], bool)
@@ -175,7 +215,9 @@ def make_workdir(tmp, rate: F, n_src=90, gap=(30, 36), hand=(55, 62)):
     from lst4 import tracking
     v25 = valid[np.array(s25)]
     aff25 = tracking.affine_sequence(tracking.fill_invalid(lm3[np.array(s25)], v25), R)
+    ovals = np.stack([ellipse_oval(cx[i], cy[i] + 30 * s[i], 85 * s[i], 120 * s[i]) for i in range(n_src)])
     np.savez(os.path.join(work, "track.npz"), lm3_src=lm3, valid_src=valid, geom_ok_src=valid, hands_src=hands,
+             oval_src=ovals,
              bbox_src=np.zeros((n_src, 4), np.int32), affine25=aff25, valid25=v25, src_of_25=np.array(s25))
     media.write_json(os.path.join(work, "prepare.json"),
                      {"inputs": {"video": "x", "audio": "x"}, "sha256": {"faces25": "x"}})
@@ -196,6 +238,7 @@ def test_compose_end_to_end_source_rate(tmp_path, keep, rate):
     from lst4 import compose as C
     from lst4 import tracking
     cfg, tl, lm3 = make_workdir(str(tmp_path), rate)
+    ovals = np.load(os.path.join(cfg["work"], "track.npz"))["oval_src"]
     affine_src = tracking.affine_sequence(tracking.fill_invalid(lm3, np.load(
         os.path.join(cfg["work"], "track.npz"))["geom_ok_src"]), R)
     alpha = C.lower_face_alpha(keep)
@@ -211,6 +254,7 @@ def test_compose_end_to_end_source_rate(tmp_path, keep, rate):
         a = cv2.warpAffine(alpha, M, (src.shape[1], src.shape[0]), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
                            borderMode=cv2.BORDER_CONSTANT, borderValue=0)
         seen["exterior_violations"] += int((changed & (a == 0)).sum())
+        seen["exterior_violations"] += int((changed & ~scaled_poly_mask(ovals[i], src.shape[:2])).sum())
         if changed.any():
             seen["patched"] += 1
             pts = np.argwhere(changed)[:, ::-1].astype(np.float64)

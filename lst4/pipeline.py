@@ -255,6 +255,12 @@ def memory_summary(entries) -> dict:
     torch_peak = [e["peakReservedGiB"] for e in entries if "peakReservedGiB" in e]
     out = {"workerRssPeakGiB": peaks, "sampledChildRssPeakMiB": sampled, "nvidiaSmiPeakMiB": gpu,
            "torchPeakReservedGiB": torch_peak}
+    chin = [e["chinDeltaL"] for e in entries if "chinDeltaL" in e]
+    if chin:
+        out["chinDeltaL"] = chin
+        if max(chin) > 10:
+            out["warning"] = (f"generated chin is {max(chin):+.1f} L brighter than the input: the shared initial "
+                              f"noise may be a bad draw for this clip (beard/skin washed out). Try another --seed.")
     if len(peaks) >= 2:
         out["rssSpreadGiB"] = round(max(peaks) - min(peaks), 2)
         xs = np.arange(len(peaks))

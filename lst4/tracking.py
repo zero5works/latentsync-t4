@@ -51,7 +51,7 @@ class HandDetector:
 
 def detect_all(video: media.VideoInfo, model_path: str, log_every: int = 0, hand_model: Optional[str] = None):
     """One decode pass: face landmarks (3 alignment points + box) and, optionally, hand landmarks per frame."""
-    from .mp_face import MPFaceDetector, landmarks3
+    from .mp_face import FACE_OVAL, MPFaceDetector, landmarks3
 
     det = MPFaceDetector(model_path=model_path)
     hands_det = HandDetector(hand_model) if hand_model else None
@@ -60,6 +60,7 @@ def detect_all(video: media.VideoInfo, model_path: str, log_every: int = 0, hand
     bbox = np.zeros((n, 4), np.int32)
     valid = np.zeros(n, bool)
     hands = np.full((n, 2, 21, 2), np.nan, np.float32)
+    oval = np.full((n, len(FACE_OVAL), 2), np.nan, np.float32)  # face silhouette, limits the patch (compose)
     last = -1
     count = 0
     t0 = time.time()
@@ -75,13 +76,14 @@ def detect_all(video: media.VideoInfo, model_path: str, log_every: int = 0, hand
             lm3[i] = landmarks3(l106)
             bbox[i] = b
             valid[i] = True
+            oval[i] = det.last_points[FACE_OVAL]
         if hands_det is not None:
             hands[i] = hands_det.detect(frame, ts)
         if log_every and (i + 1) % log_every == 0:
             print(f"  tracked {i + 1}/{n} frames, {(i + 1) / (time.time() - t0):.1f} fps", flush=True)
     if count != n:
         raise RuntimeError(f"decoded {count} frames, probed {n}")
-    return lm3, bbox, valid, hands
+    return lm3, bbox, valid, hands, oval
 
 
 def geometry_flags(lm3: np.ndarray, valid: np.ndarray, jump_thr: float = 0.3, yaw_thr: float = 0.6):
@@ -190,7 +192,7 @@ def build(video: media.VideoInfo, src_of_infer: Sequence[int], model_path: str, 
     at the source frame it came from), src_of_25.
     """
     t0 = time.time()
-    lm3, bbox, valid, hands = detect_all(video, model_path, log_every, hand_model)
+    lm3, bbox, valid, hands, oval = detect_all(video, model_path, log_every, hand_model)
     t_det = time.time() - t0
     jump, yaw, yaw_bad = geometry_flags(lm3, valid, jump_thr, yaw_thr)
     geom_ok = valid & ~jump & ~yaw_bad
@@ -218,7 +220,8 @@ def build(video: media.VideoInfo, src_of_infer: Sequence[int], model_path: str, 
     faces.flush()
     del faces
     os.replace(faces_path + ".tmp.npy", faces_path)
-    np.savez(track_path + ".tmp.npz", lm3_src=lm3, bbox_src=bbox, valid_src=valid, hands_src=hands, jump_src=jump,
+    np.savez(track_path + ".tmp.npz", lm3_src=lm3, bbox_src=bbox, valid_src=valid, hands_src=hands, oval_src=oval,
+             jump_src=jump,
              yaw_src=yaw, geom_ok_src=geom_ok, affine25=aff25, valid25=valid25, src_of_25=s25)
     os.replace(track_path + ".tmp.npz", track_path)
     has_hand = ~np.isnan(hands[:, :, 0, 0]).all(1)

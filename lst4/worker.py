@@ -73,7 +73,12 @@ def generate_frames(pipe, image_processor, faces, features, frames: Sequence[int
             idx = list(frames[k * num_frames:(k + 1) * num_frames])
             if rng_mode == "group":
                 gen = torch.Generator(device=device).manual_seed(group_seed(seed, g))
-                noise_gen = torch.Generator(device=device).manual_seed(group_seed(seed, -1))
+                # The initial noise is ONE image shared by every frame of the video (upstream design), so this
+                # single draw decides the look of the whole output. Seeding a fresh generator with `seed` gives the
+                # same first draw as upstream's set_seed(seed) on that device: same noise as LatentSync's own
+                # inference.py for the same seed. (A derived seed was a bad draw on the OBS benchmark clip: beard
+                # washed out, mouth PSNR 19.6 dB vs 30-31 dB for upstream and seeds 1-4.)
+                noise_gen = torch.Generator(device=device).manual_seed(seed)
             else:
                 gen = noise_gen = None
 
@@ -109,6 +114,18 @@ def generate_frames(pipe, image_processor, faces, features, frames: Sequence[int
             if progress:
                 progress(k + 1, len(frames) // num_frames)
     return out
+
+
+def chin_delta_l(gen: np.ndarray, inp: np.ndarray) -> float:
+    """Mean Lab L of the generated chin minus the input chin (aligned space, y 0.80-0.92, x 0.38-0.62).
+    The chin is regenerated but should keep its tone and beard; a large positive value means the shared noise
+    draw washed it out (on the OBS clip: +40.8 for a bad draw, -1.8 to +4.3 otherwise)."""
+    import cv2
+
+    R = gen.shape[1]
+    ys, xs = slice(int(.80 * R), int(.92 * R)), slice(int(.38 * R), int(.62 * R))
+    L = lambda f: cv2.cvtColor(np.ascontiguousarray(f[ys, xs]), cv2.COLOR_RGB2LAB)[..., 0].mean()
+    return round(float(np.mean([L(g) - L(i) for g, i in zip(gen, inp)])), 2)
 
 
 def load_pipeline(ls_repo: str, unet_ckpt: str, vae_dir: str, dtype_name: str = "fp16", vae_slicing: bool = True,
@@ -197,6 +214,7 @@ def main(job_path: str) -> int:
                               ref_frames=job.get("ref_frames"), fps=job.get("infer_fps", 25),
                               progress=lambda a, b: print(f"[{job['name']}] group {a}/{b}", flush=True))
         res["genSec"] = round(time.time() - t1, 1)
+        res["chinDeltaL"] = chin_delta_l(out[: job["owned"]], faces[job["frames"][: job["owned"]]])
         res["framesPerSec"] = round(len(job["frames"]) / max(res["genSec"], 1e-9), 3)
         out = out[: job["owned"]]
         meta = cache.save(job["chunks_dir"], job["name"], out, job["key"],

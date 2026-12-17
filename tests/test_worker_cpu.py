@@ -79,3 +79,23 @@ def test_fixed_reference_conditions_but_does_not_freeze(setup):
     assert not np.array_equal(own, ref)                       # but the reference did change the mouth
     inside = ~keep
     assert np.abs(own.astype(int) - ref.astype(int))[:, inside].mean() > 0
+
+
+def test_initial_noise_matches_upstream_seed(setup):
+    """The shared initial noise must be upstream's: set_seed(seed) then prepare_latents(generator=None)."""
+    T, worker, faces, feats, ip = setup
+    pipe = T.tiny_pipe()
+    for seed in (1247, 7):
+        mine = pipe.prepare_latents(16, 4, RES, RES, torch.float32, torch.device("cpu"),
+                                    torch.Generator(device="cpu").manual_seed(seed))
+        torch.manual_seed(seed)
+        theirs = pipe.prepare_latents(16, 4, RES, RES, torch.float32, torch.device("cpu"), None)
+        assert torch.equal(mine, theirs)
+
+
+def test_chin_delta_l(setup):
+    _, worker, faces, _, _ = setup
+    f = faces[:4].copy()
+    assert worker.chin_delta_l(f, f) == 0.0
+    brighter = np.clip(f.astype(int) + 40, 0, 255).astype(np.uint8)
+    assert worker.chin_delta_l(brighter, f) > 10

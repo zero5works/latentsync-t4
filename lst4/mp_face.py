@@ -105,9 +105,11 @@ class MPFaceDetector:
         h, w = frame.shape[:2]
         img = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=np.ascontiguousarray(frame))
         r = self._lm.detect_for_video(img, timestamp_ms)
+        self.last_points = None
         if not r.face_landmarks:
             return None, None
         P = np.array([[q.x * w, q.y * h] for q in r.face_landmarks[0]], np.float64)
+        self.last_points = P  # all 478 points (pixels) of the last detection, for callers that need more
         bbox = bbox_from_mp(P, w, h)
         if bbox[2] - bbox[0] < 50 or bbox[3] - bbox[1] < 80:  # LatentSync's small-face threshold
             return None, None
