@@ -212,6 +212,7 @@ def read_frames(path: str, width: int, height: int, matrix: Optional[str] = None
            "-vf", f"scale=flags={SWS}{mx},format=rgb24", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     size = width * height * 3
+    early = False
     try:
         while True:
             buf = p.stdout.read(size)
@@ -219,12 +220,18 @@ def read_frames(path: str, width: int, height: int, matrix: Optional[str] = None
                 break
             if len(buf) != size:
                 raise RuntimeError(f"short frame read ({len(buf)} of {size} bytes)")
-            yield np.frombuffer(buf, np.uint8).reshape(height, width, 3)
+            try:
+                yield np.frombuffer(buf, np.uint8).reshape(height, width, 3)
+            except GeneratorExit:  # the consumer stopped early: not a decode error
+                early = True
+                raise
     finally:
+        if early:
+            p.kill()
         p.stdout.close()
         err = p.stderr.read().decode(errors="replace")
         rc = p.wait()
-        if rc not in (0, None) and rc != -13:  # -13: we closed the pipe early
+        if not early and rc not in (0, None):
             raise RuntimeError(f"ffmpeg decode failed rc={rc}: {err[-1000:]}")
 
 
