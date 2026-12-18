@@ -45,10 +45,11 @@ kernel: [`kaggle/dev/bench_obs_t4.py`](kaggle/dev/bench_obs_t4.py).
 
 ## Run it
 
-**Kaggle (free T4):** open [`kaggle/latentsync_t4_v2.ipynb`](kaggle/latentsync_t4_v2.ipynb) on Kaggle
-(**⟨TODO before release: link of the published v2 notebook⟩**; *File → Import Notebook* with this file works until
-then). Settings → GPU T4, Internet on. Set `VIDEO` (and `AUDIO` for a new voice), or leave them `None` to try
-LatentSync's demo clip, then **Run All**. About 1 hour per minute of video after a ~4 min setup. If the session
+**Kaggle (free T4):** [LatentSync 1.6 long-video lip-sync on a free T4](https://www.kaggle.com/code/ardaboyac/latentsync-1-6-long-video-lip-sync-on-a-free-t4)
+→ *Copy & Edit* (same file as [`kaggle/latentsync_t4_v2.ipynb`](kaggle/latentsync_t4_v2.ipynb)). Settings → GPU T4,
+Internet on. Set `VIDEO` (and `AUDIO` for a new voice), or leave them `None` to try
+LatentSync's demo clip, then **Run All**. About 1 hour per minute of video after a ~4 min setup. The public version's demo run (9.6 s, 240 frames) took
+~9 min on a T4: setup 2 min, generation 6 min, worker RAM 10.4 GiB, GPU 7.4 GB. If the session
 stops, run the cells again: finished chunks are kept.
 
 The v1 notebook (10 s demo, fp32 OOM vs fp16 + VAE slicing) is still public:
