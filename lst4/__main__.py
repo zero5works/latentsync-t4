@@ -24,7 +24,7 @@ def build_cfg(a) -> dict:
         "face_model": a.face_model or os.path.join(ck, "face_landmarker.task"),
         "fps": a.fps, "length_tol": a.length_tol, "allow_length_mismatch": a.allow_length_mismatch,
         "resolution": 512, "whisper_stride": a.whisper_stride, "chunk": a.chunk, "steps": a.steps,
-        "guidance": a.guidance, "seed": a.seed, "dtype": "fp16", "deepcache": not a.no_deepcache,
+        "guidance": a.guidance, "seed": a.seed, "dtype": a.dtype, "deepcache": not a.no_deepcache,
         "vae_slicing": True, "ref_frames": ref, "retries": a.retries, "crf": a.crf, "device": a.device,
         "worker_timeout": a.worker_timeout, "unet_config": a.unet_config, "fps_mode": a.fps_mode,
         "hand_model": a.hand_model or (os.path.join(ck, "hand_landmarker.task")
@@ -61,6 +61,7 @@ def main(argv=None) -> int:
     ap.add_argument("--max-chunks", type=int, help="generate at most N new chunks, then stop (resume later)")
     ap.add_argument("--crf", type=int, default=17)
     ap.add_argument("--device", default="cuda")
+    ap.add_argument("--dtype", choices=("fp16", "fp32"), default="fp16", help="fp16 (T4 default) or fp32 (CPU tests)")
     ap.add_argument("--worker-timeout", type=float)
     a = ap.parse_args(argv)
     cfg = build_cfg(a)
