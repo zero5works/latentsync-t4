@@ -18,9 +18,9 @@ settings for both: 10 steps, guidance 1.5, DeepCache, seed 1247, fp16, one Kaggl
 | | v1 (`main`, upstream pipeline) | v2 |
 |---|---|---|
 | Result | **no output**: stopped after 47.6 min when host RAM ran out (would be OOM-killed) | **completed** in 56.9 min |
-| Where it failed | after generating all 1692 frames, while pasting faces back (RSS 13.9 → 29.2 GiB in 70 s) | — |
+| Where it failed | after generating all 1692 frames, while pasting faces back (RSS 13.9 → 29.2 GiB in ~106 s) | — |
 | Host RAM peak | 29.2 GiB (of ~31) | 10.4 GiB per worker, flat across 6 chunks |
-| GPU memory peak | 10.8 GB, growing during the run | 7.5 GB, constant |
+| GPU memory peak (nvidia-smi) | 10.6 GiB, growing during the run | 7.3 GiB, constant |
 | Output frames | — | 2029 of 2029, 30 fps, A/V end difference −0.3 ms |
 | Hand passes, profile turn | — | passed through: 37.9–38.8 s, 50.9–52.4 s, 63.4–64.0 s |
 
@@ -49,7 +49,7 @@ kernel: [`kaggle/dev/bench_obs_t4.py`](kaggle/dev/bench_obs_t4.py).
 → *Copy & Edit* (same file as [`kaggle/latentsync_t4_v2.ipynb`](kaggle/latentsync_t4_v2.ipynb)). Settings → GPU T4,
 Internet on. Set `VIDEO` (and `AUDIO` for a new voice), or leave them `None` to try
 LatentSync's demo clip, then **Run All**. About 1 hour per minute of video after a ~4 min setup. The public version's demo run (9.6 s, 240 frames) took
-~9 min on a T4: setup 2 min, generation 6 min, worker RAM 10.4 GiB, GPU 7.4 GB. If the session
+~9 min on a T4: setup 2 min, generation 6 min, worker RAM 10.4 GiB, GPU 7.2 GiB. If the session
 stops, run the cells again: finished chunks are kept.
 
 The v1 notebook (10 s demo, fp32 OOM vs fp16 + VAE slicing) is still public:
