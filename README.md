@@ -7,7 +7,9 @@ left exactly as they were.
 v1 of this repo made LatentSync fit a T4 for a 10 s clip (fp16 + VAE slicing; [v1 README](docs/v1.md)). v2 is about real
 recordings: a minute or more, 30 fps, hands, head turns.
 
-**Video:** [I Fixed LatentSync 1.6 for Long Videos on a Free Kaggle T4](https://youtu.be/UggFNZFzxxo)
+**Video:** [I Fixed LatentSync 1.6 for Long Videos on a Free Kaggle T4](https://youtu.be/UggFNZFzxxo) · **Full tables:** [zero5works.me/t4](https://zero5works.me/t4)
+
+[![LatentSync 1.6 long videos on a free Kaggle T4: 29.2 GiB host RAM OOM vs 10.4 GiB per 320-frame chunk](docs/t4-cover.png)](https://youtu.be/UggFNZFzxxo)
 
 ## Quick start
 
