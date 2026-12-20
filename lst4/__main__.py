@@ -1,12 +1,15 @@
-"""CLI: python -m lst4 {prepare,generate,preview,run} --latentsync DIR --video IN.mp4 [--audio DUB.wav] --work DIR"""
+"""CLI: python -m lst4 {prepare,generate,preview,compose,run} --latentsync DIR --video IN.mp4 [--audio DUB.wav] --work DIR
+
+First time on this machine:
+  python -m lst4 setup  --latentsync LatentSync   LatentSync at a229c39, Python packages, 5 weights (sha256)
+  python -m lst4 doctor --latentsync LatentSync   check the environment, print what is missing
+"""
 from __future__ import annotations
 
 import argparse
 import json
 import os
 import sys
-
-from . import pipeline
 
 
 def build_cfg(a) -> dict:
@@ -33,7 +36,12 @@ def build_cfg(a) -> dict:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="lst4", description=__doc__)
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv and argv[0] in ("setup", "doctor"):   # standard library only: works before anything is installed
+        from . import doctor
+        return doctor.cli(argv)
+    ap = argparse.ArgumentParser(prog="lst4", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                 usage="python -m lst4 {setup,doctor,prepare,generate,preview,compose,run} [options]")
     ap.add_argument("stage", choices=("prepare", "generate", "preview", "compose", "run"))
     ap.add_argument("--latentsync", required=True, help="LatentSync checkout at a229c39 with checkpoints/")
     ap.add_argument("--video", required=True)
@@ -65,6 +73,10 @@ def main(argv=None) -> int:
     ap.add_argument("--worker-timeout", type=float)
     a = ap.parse_args(argv)
     cfg = build_cfg(a)
+    from . import doctor
+    if not doctor.preflight(cfg, a.stage):
+        return 3
+    from . import pipeline   # numpy and friends: imported only after the environment check passed
     if a.stage in ("prepare", "run"):
         pipeline.prepare(cfg)
     if a.stage in ("generate", "run"):

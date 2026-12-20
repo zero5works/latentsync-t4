@@ -7,37 +7,68 @@ left exactly as they were.
 v1 of this repo made LatentSync fit a T4 for a 10 s clip (fp16 + VAE slicing; [v1 README](docs/v1.md)). v2 is about real
 recordings: a minute or more, 30 fps, hands, head turns.
 
-## Before / after on a real recording
+**Video:** [I Fixed LatentSync 1.6 for Long Videos on a Free Kaggle T4](https://youtu.be/UggFNZFzxxo)
 
-One self-recorded clip: 67.7 s, 1920×1080, 30 fps, glasses, a close-up, two hand passes over the mouth and a
-profile turn. The audio is the speaker's own, so the source mouth is ground truth (self-reconstruction). Same
-settings for both: 10 steps, guidance 1.5, DeepCache, seed 1247, fp16, one Kaggle T4.
+## Quick start
 
-**Full clip (67.7 s, 2029 frames)**
+**Try it on Kaggle (free T4, nothing to install):** open
+[LatentSync 1.6 long-video lip-sync on a free T4](https://www.kaggle.com/code/ardaboyac/latentsync-1-6-long-video-lip-sync-on-a-free-t4),
+*Copy & Edit*, set GPU T4 and Internet on, then **Run All**. With no input it runs LatentSync's demo clip.
+
+**Run it locally** (NVIDIA GPU with CUDA, Python 3.10, ffmpeg, git):
+
+```bash
+git clone https://github.com/zero5works/latentsync-t4.git && cd latentsync-t4
+uv venv --python 3.10 .venv && source .venv/bin/activate   # or: python3.10 -m venv .venv
+python -m lst4 setup  --latentsync LatentSync   # LatentSync at a229c39, pinned packages, 5 weights (sha256)
+python -m lst4 doctor --latentsync LatentSync   # ends with "Ready." or says what's missing
+python -m lst4 run --latentsync LatentSync --video talk.mp4 --audio dub.wav --work work --out talk_synced.mp4
+```
+
+**Have an AI agent set it up:** point it at [`AGENTS.md`](AGENTS.md). For example: *"Set up
+github.com/zero5works/latentsync-t4 locally by following its AGENTS.md, then show me the output of
+`python -m lst4 doctor`."*
+
+**Limits in one line:** one speaker and one T4 type measured, about 1 hour per minute of video, soft teeth, and
+**not measured: SyncNet**. Details in [Limits](#limits).
+
+## Results: three separate tests
+
+I recorded one clip of myself to test v2 on a real recording: 67.7 s, 1920×1080, 30 fps, glasses, a close-up, two
+hand passes over the mouth and a profile turn. The audio is my own voice, so my real mouth is the ground truth
+(self-reconstruction). Same settings for every run: 10 steps, guidance 1.5, DeepCache, seed 1247, fp16, one Kaggle
+T4.
+
+The numbers come from three tests. Each table says which one, and they shouldn't be mixed.
+
+**FULL CLIP (67.7 s, 2029 frames): memory and completion**
 
 | | v1 (`main`, upstream pipeline) | v2 |
 |---|---|---|
 | Result | **no output**: stopped after 47.6 min when host RAM ran out (would be OOM-killed) | **completed** in 56.9 min |
-| Where it failed | after generating all 1692 frames, while pasting faces back (RSS 13.9 → 29.2 GiB in ~106 s) | — |
+| Where it failed | after generating all 1692 frames, while pasting faces back (RSS 13.9 → 29.2 GiB in ~106 s) | n/a |
 | Host RAM peak | 29.2 GiB (of ~31) | 10.4 GiB per worker, flat across 6 chunks |
 | GPU memory peak (nvidia-smi) | 10.6 GiB, growing during the run | 7.3 GiB, constant |
-| Output frames | — | 2029 of 2029, 30 fps, A/V end difference −0.3 ms |
-| Hand passes, profile turn | — | passed through: 37.9–38.8 s, 50.9–52.4 s, 63.4–64.0 s |
+| Output frames | none | 2029 of 2029, 30 fps, A/V end difference −0.3 ms |
+| Hand passes, profile turn | n/a | passed through: 37.9–38.8 s, 50.9–52.4 s, 63.4–64.0 s |
 
-**20 s window with both hand passes (36–56 s), the only length v1 can finish**
+**MATCHED TEST (20 s window with both hand passes, 36–56 s): quality.** v1 can only finish a window this short.
 
 | | v1 | v2 (keep) | encode-only control |
 |---|---|---|---|
 | Output | 502 frames at 25 fps | 600 frames at 30 fps (= source) | 600 at 30 fps |
-| Wall time | 15.3 min | 17.5 min (tracking + per-frame composition on CPU) | — |
+| Wall time | 15.3 min | 17.5 min (tracking + per-frame composition on CPU) | n/a |
 | Picture vs audio (content offset) | −59 ms mean, −107 ms worst | 0 ms | 0 ms |
-| A/V end difference | −69 ms (1.7 frames) | 0.0 ms | — |
+| A/V end difference | −69 ms (1.7 frames) | 0.0 ms | n/a |
 | Eye/glasses region PSNR (median) | 36.8 dB | **44.2 dB** | 44.4 dB |
 | Everything outside the patch, PSNR (median) | 42.7 dB | **50.4 dB** | 50.7 dB |
-| Pixels outside the patch changed before encoding | the whole frame (re-encoded twice, resampled) | **0** | — |
+| Pixels outside the patch changed before encoding | the whole frame (re-encoded twice, resampled) | **0** | n/a |
 | Hand over the mouth (mean change inside the hand) | 19.1: lips drawn over the fingers | **1.19**: frame passed through | 1.19 |
 | Mouth PSNR / SSIM vs source (median, self-reconstruction) | 30.1 dB / 94.3 | **32.3 dB / 95.9** | 44.7 / 99.0 |
-| Mouth-opening correlation with the source | 0.74 (best at +40 ms) | **0.91** (best at +20 ms) | — |
+| Mouth-opening correlation with the source | 0.74 (best at +40 ms) | **0.91** (best at +20 ms) | n/a |
+
+**PUBLIC DEMO (9.6 s, 240 frames): the public Kaggle notebook, Run All on a T4.** The demo run took ~9 min:
+setup 2 min, generation 6 min, worker RAM 10.4 GiB, GPU 7.2 GiB.
 
 How each number is measured: [`tools/bench_compare.py`](tools/bench_compare.py) (docstring). v1's 25 fps
 frames are matched to the best of the nine nearest source frames by eye-region PSNR, which favours v1. The
@@ -45,18 +76,32 @@ kernel: [`kaggle/dev/bench_obs_t4.py`](kaggle/dev/bench_obs_t4.py).
 
 ## Run it
 
-**Kaggle (free T4):** [LatentSync 1.6 long-video lip-sync on a free T4](https://www.kaggle.com/code/ardaboyac/latentsync-1-6-long-video-lip-sync-on-a-free-t4)
-→ *Copy & Edit* (same file as [`kaggle/latentsync_t4_v2.ipynb`](kaggle/latentsync_t4_v2.ipynb)). Settings → GPU T4,
-Internet on. Set `VIDEO` (and `AUDIO` for a new voice), or leave them `None` to try
-LatentSync's demo clip, then **Run All**. About 1 hour per minute of video after a ~4 min setup. The public version's demo run (9.6 s, 240 frames) took
-~9 min on a T4: setup 2 min, generation 6 min, worker RAM 10.4 GiB, GPU 7.2 GiB. If the session
-stops, run the cells again: finished chunks are kept.
+### Kaggle
+
+The notebook is the same file as [`kaggle/latentsync_t4_v2.ipynb`](kaggle/latentsync_t4_v2.ipynb). Set `VIDEO`
+(and `AUDIO` for a new voice), or leave them `None` to try LatentSync's demo clip, then **Run All**. About 1 hour per
+minute of video after a ~4 min setup. If the session stops, run the cells again: finished chunks are kept.
 
 The v1 notebook (10 s demo, fp32 OOM vs fp16 + VAE slicing) is still public:
 [LatentSync 1.6 on a free Kaggle T4](https://www.kaggle.com/code/ardaboyac/latentsync-1-6-on-a-free-kaggle-t4-7-73-gib-peak).
 
-Anywhere with a CUDA GPU, Python 3.10 and ffmpeg (LatentSync checked out at `a229c39` with its checkpoints, plus
-MediaPipe's `face_landmarker.task` and `hand_landmarker.task` in `checkpoints/`):
+### Local
+
+Run the commands from the repo root (`lst4` is not pip-installed). `python -m lst4 setup` does what the notebook
+does, with the same pins:
+
+1. clones LatentSync into `--latentsync` and checks out `a229c39` (an existing checkout is never changed);
+2. installs LatentSync's own `requirements.txt` minus what the inference path doesn't use, plus MediaPipe, with
+   PyTorch 2.5.1 for CUDA 12.1 (uses `uv` when it's on PATH, else `pip`; refuses to install outside a virtual env);
+3. downloads the UNet, Whisper tiny, the VAE and MediaPipe's face and hand models at fixed revisions into
+   `LatentSync/checkpoints/` and checks each sha256. Interrupted downloads resume.
+
+Useful setup flags: `--dry-run` (print the plan, change nothing), `--skip-deps`, `--skip-weights`,
+`--torch-index none` (keep the torch you already have), `--only FILE ...`.
+
+`python -m lst4 doctor` checks Python, ffmpeg, the packages, the GPU, the LatentSync commit and the weights, and
+prints the command that fixes each problem (`--verify` also checks every sha256). `prepare`, `generate` and `run`
+run the same checks first and stop with that message instead of a traceback; `LST4_SKIP_CHECKS=1` skips them.
 
 ```bash
 python -m lst4 run --latentsync LatentSync --video talk.mp4 --audio dub.wav --work work --out talk_synced.mp4
@@ -83,6 +128,10 @@ Useful flags: `--fps-mode native`, `--seed`, `--allow-length-mismatch`, `--chunk
 
 ## Limits
 
+- **Not measured: SyncNet.** Sync in the tables above is the content offset, the mouth PSNR/SSIM and the
+  mouth-opening correlation.
+- Measured on one speaker and one T4 type. MediaPipe's alignment weights were fitted on one face.
+- About 1 hour per minute of video on a T4.
 - One noise image is shared by every frame (upstream design), so the seed decides the look of the whole video.
   v2 uses upstream's noise for a given seed; on the benchmark clip one other derived seed washed out the beard.
   The run summary warns when the generated chin is much brighter than the input: try another `--seed`.
@@ -92,29 +141,32 @@ Useful flags: `--fps-mode native`, `--seed`, `--allow-length-mismatch`, `--chunk
   costs ~0.2 dB in the eye region against a plain re-encode on the benchmark (44.2 vs 44.4 dB).
 - `keep` (default) generates at 25 fps and repeats a 25 fps mouth on about 1 in 6 frames at 30 fps.
   `--fps-mode native` generates at the source rate: on the benchmark +0.3 dB mouth PSNR for +19 % time.
-  Sync was not measured with SyncNet.
 - Extreme close-ups: the generated jaw/beard edge can differ from the source next to the face outline (inside it).
-- Measured on one speaker and one T4 type. MediaPipe's alignment weights were fitted on one face.
 
 ## Tests
 
-CPU only, no weights needed (tiny random-weight models with LatentSync's real classes):
+CPU only, no GPU weights needed (tiny random-weight models with LatentSync's real classes):
 
 ```bash
 pip install -r requirements-dev.txt          # Python 3.10
-git clone https://github.com/bytedance/LatentSync.git && git -C LatentSync checkout a229c39
+python -m lst4 setup --latentsync LatentSync --skip-deps --skip-weights   # LatentSync at a229c39
 LST4_LATENTSYNC=$PWD/LatentSync pytest tests  # unit + integration
-LST4_LATENTSYNC=$PWD/LatentSync python tests/smoke_cpu.py   # end to end; needs Whisper tiny + MediaPipe models
 ```
 
-`smoke_cpu.py` also expects `whisper/tiny.pt`, `face_landmarker.task` and `hand_landmarker.task` under
-`LatentSync/checkpoints/` (sha256 in the notebook's weights cell).
+The end-to-end smoke test also needs Whisper tiny and the two MediaPipe models (small downloads, sha256-checked):
+
+```bash
+python -m lst4 setup --latentsync LatentSync --skip-deps --only tiny.pt face_landmarker.task hand_landmarker.task
+LST4_LATENTSYNC=$PWD/LatentSync python tests/smoke_cpu.py
+```
 
 ## Files
 
 | Path | What it is |
 |---|---|
 | `lst4/` | the v2 pipeline (`python -m lst4`) |
+| `lst4/doctor.py` | `setup` and `doctor`: local install and environment checks (standard library only) |
+| `AGENTS.md` | setup steps for AI coding agents |
 | `kaggle/latentsync_t4_v2.ipynb` | the Kaggle notebook |
 | `kaggle/dev/` | the kernels that produced the measurements above |
 | `tools/` | verification and benchmark tools (`bench_compare.py`, `t4_verify.py`, `gen_diag.py`, `compose_diag.py`) |
