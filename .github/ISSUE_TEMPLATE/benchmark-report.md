@@ -5,7 +5,7 @@ title: "[benchmark] <GPU> · <clip length> · <completed / stopped>"
 labels: benchmark
 ---
 
-**latentsync-t4 version** (tag or commit, e.g. `v2.0.1`; in the notebook this is `REPO_REF`):
+**latentsync-t4 version** (tag or commit, e.g. `v2.0.2`; in the notebook this is `REPO_REF`):
 
 **GPU and VRAM** (e.g. Tesla T4 16 GB, RTX 3060 12 GB) **and host RAM** (e.g. Kaggle ~31 GB, local 32 GB):
 
@@ -25,7 +25,7 @@ video as `<name>_compose.json` and `<name>_generate.json`):
 | `outFrames` / `expectedFrames` | `compose.json` | |
 | `outRate` | `compose.json` | |
 | `framesMatch` | `compose.json` | |
-| `avEndSkewMs` (stream end difference, not lip sync) | `compose.json` | |
+| `avEndSkewMs` (audio end minus video end, not lip sync) | `compose.json` | |
 | `patched` / `passthrough` | `compose.json` | |
 | `handFrames` / `geometryFrames` / `noFaceFrames` | `compose.json` | |
 | number of chunks (`len(chunks)`), `complete` | `generate.json` | |

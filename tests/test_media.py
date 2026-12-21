@@ -83,3 +83,17 @@ def test_coarse_timebase_is_still_cfr(tmp_path):
        "-pix_fmt", "yuv420p", p)
     v = media.probe_video(p)
     assert v.cfr and v.rate == F(30000, 1001) and v.n == 90
+
+
+@pytest.mark.parametrize("audio_sec,sign", [(1.2, 1), (0.8, -1)])
+def test_av_end_skew_sign_is_audio_minus_video(tmp_path, audio_sec, sign):
+    """avEndSkewMs = audio end - video end: audio longer than the picture is positive, shorter is negative."""
+    from lst4 import pipeline
+    p = str(tmp_path / "av.mov")
+    ff("-f", "lavfi", "-t", "1", "-i", "testsrc2=size=160x96:rate=30",
+       "-f", "lavfi", "-t", str(audio_sec), "-i", "sine=f=1000:r=48000",
+       "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le", p)
+    r = pipeline.check_output(p, 30, 30)
+    assert r["framesMatch"] and abs(r["videoEndSec"] - 1.0) < 1e-6
+    assert r["avEndSkewMs"] == pytest.approx(r["audioEndSec"] * 1000 - r["videoEndSec"] * 1000, abs=0.01)
+    assert r["avEndSkewMs"] == pytest.approx(sign * 200, abs=5)

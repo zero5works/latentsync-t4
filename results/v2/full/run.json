@@ -1,0 +1,141 @@
+{
+  "test": "FULL CLIP: 67.7 s self-recorded clip, memory and completion",
+  "kernel": "kaggle/dev/bench_obs_t4.py",
+  "monitor": "process-tree RSS, free host RAM and nvidia-smi every 2 s",
+  "guardGiB": 1.5,
+  "guardRule": "kill the run when free host RAM drops below guardGiB",
+  "steps": 10,
+  "guidance": 1.5,
+  "seed": 1247,
+  "deepcache": true,
+  "dtype": "fp16",
+  "latentsyncCommit": "a229c39",
+  "window": {
+    "startSec": 36.0,
+    "durationSec": 20.0
+  },
+  "gpu": {
+    "name": "Tesla T4",
+    "memoryTotal": "15360 MiB",
+    "gpusVisible": 2,
+    "gpusUsed": 1
+  },
+  "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5",
+  "code": {
+    "v1": "1a01376",
+    "v2": "ee2e179"
+  },
+  "v1": {
+    "rc": -9,
+    "wallSec": 2856.2,
+    "rssPeakGiB": 29.23,
+    "hostAvailMinGiB": 0.64,
+    "gpuPeakMiB": 10805,
+    "guardStop": {
+      "atSec": 2854.2,
+      "rssGiB": 0.0,
+      "availGiB": 0.64
+    },
+    "completed": false
+  },
+  "v2": {
+    "prepare": {
+      "rc": 0,
+      "wallSec": 259.6,
+      "rssPeakGiB": 2.34,
+      "hostAvailMinGiB": 29.3,
+      "gpuPeakMiB": 0,
+      "guardStop": null
+    },
+    "generate": {
+      "rc": 0,
+      "wallSec": 2790.8,
+      "rssPeakGiB": 9.98,
+      "hostAvailMinGiB": 20.4,
+      "gpuPeakMiB": 7501,
+      "guardStop": null
+    },
+    "compose": {
+      "rc": 0,
+      "wallSec": 365.2,
+      "rssPeakGiB": 1.81,
+      "hostAvailMinGiB": 28.97,
+      "gpuPeakMiB": 0,
+      "guardStop": null
+    },
+    "totalSec": 3415.6,
+    "generateSummary": {
+      "workerRssPeakGiB": [
+        10.36,
+        10.37,
+        10.37,
+        10.37,
+        10.36,
+        10.37
+      ],
+      "sampledChildRssPeakMiB": [
+        10443.8,
+        10189.1,
+        10615.0,
+        10615.1,
+        10176.1,
+        10589.6
+      ],
+      "nvidiaSmiPeakMiB": [
+        7501,
+        7501,
+        7501,
+        7501,
+        7501,
+        7401
+      ],
+      "torchPeakReservedGiB": [
+        7.19,
+        7.19,
+        7.19,
+        7.19,
+        7.19,
+        7.09
+      ],
+      "rssSpreadGiB": 0.01,
+      "rssSlopeGiBPerChunk": 0.001
+    },
+    "verify": {
+      "frames": 2029,
+      "patched": 1940,
+      "passthrough": 89,
+      "ramped": 36,
+      "fpsMode": "keep",
+      "inferRate": "25",
+      "rate": "30",
+      "badIntervalsSec": [
+        [
+          37.9,
+          38.767
+        ],
+        [
+          50.9,
+          52.367
+        ],
+        [
+          63.4,
+          64.033
+        ]
+      ],
+      "noFaceFrames": 0,
+      "geometryFrames": 19,
+      "handFrames": 69,
+      "outFrames": 2029,
+      "expectedFrames": 2029,
+      "framesMatch": true,
+      "ptsMonotonic": true,
+      "outRate": "30",
+      "videoEndSec": 67.63333333333334,
+      "audioEndSec": 67.633,
+      "avEndSkewMs": -0.33,
+      "avEndSkewFrames": -0.01,
+      "preEncodeChangedOutsideMask": 0,
+      "passthroughChangedPixels": 0
+    }
+  }
+}

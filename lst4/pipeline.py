@@ -337,7 +337,10 @@ def preview(cfg: dict, out_path: str, log=print, device: Optional[str] = None) -
 
 
 def check_output(path: str, expected_frames: int, rate) -> dict:
-    """Frame count, timestamp monotonicity, A/V end skew of an encoded output at `rate` fps."""
+    """Frame count, timestamp monotonicity, A/V end skew of an encoded output at `rate` fps.
+
+    avEndSkewMs = audio stream end - video stream end (last frame's pts + one frame), in ms. Negative: the audio
+    ends before the picture. It catches a stream that is too long or too short; it is not a lip-sync measure."""
     rate = Fraction(rate)
     v = media.probe_video(path)
     a = media.probe_audio(path)

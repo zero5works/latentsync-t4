@@ -1,0 +1,406 @@
+{
+  "test": "MATCHED TEST: 20 s window (36-56 s) of the same clip, own voice (self-reconstruction), quality",
+  "kernel": "kaggle/dev/bench_obs_t4.py",
+  "monitor": "process-tree RSS, free host RAM and nvidia-smi every 2 s",
+  "guardGiB": 1.5,
+  "guardRule": "kill the run when free host RAM drops below guardGiB",
+  "steps": 10,
+  "guidance": 1.5,
+  "seed": 1247,
+  "deepcache": true,
+  "dtype": "fp16",
+  "latentsyncCommit": "a229c39",
+  "window": {
+    "startSec": 36.0,
+    "durationSec": 20.0
+  },
+  "gpu": {
+    "name": "Tesla T4",
+    "memoryTotal": "15360 MiB",
+    "gpusVisible": 2,
+    "gpusUsed": 1
+  },
+  "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5",
+  "code": {
+    "v1": "1a01376",
+    "v2": "ee2e179"
+  },
+  "v1": {
+    "rc": 0,
+    "wallSec": 915.9,
+    "rssPeakGiB": 11.69,
+    "hostAvailMinGiB": 19.15,
+    "gpuPeakMiB": 8345,
+    "guardStop": null,
+    "completed": true,
+    "stats": {
+      "dtype": "float16",
+      "loadSec": 16.3,
+      "weightsGiB": 2.66,
+      "callSec": 891.9,
+      "peakReservedGiB": 7.98,
+      "peakAllocatedGiB": 7.16,
+      "rssPeakGiB": 11.31,
+      "status": "ok",
+      "device": "Tesla T4"
+    },
+    "args": {
+      "dtype": "fp16",
+      "vae_slicing": true,
+      "steps": 10,
+      "guidance": 1.5,
+      "deepcache": true,
+      "seed": 1247
+    },
+    "check": {
+      "outFrames": 502,
+      "expectedFrames": 502,
+      "framesMatch": true,
+      "ptsMonotonic": true,
+      "outRate": "25",
+      "videoEndSec": 20.08,
+      "audioEndSec": 20.011,
+      "avEndSkewMs": -69.0,
+      "avEndSkewFrames": -1.725
+    }
+  },
+  "v2_keep": {
+    "prepare": {
+      "rc": 0,
+      "wallSec": 82.3,
+      "rssPeakGiB": 1.45,
+      "hostAvailMinGiB": 28.62,
+      "gpuPeakMiB": 0,
+      "guardStop": null
+    },
+    "generate": {
+      "rc": 0,
+      "wallSec": 852.2,
+      "rssPeakGiB": 9.28,
+      "hostAvailMinGiB": 21.4,
+      "gpuPeakMiB": 7501,
+      "guardStop": null
+    },
+    "compose": {
+      "rc": 0,
+      "wallSec": 117.5,
+      "rssPeakGiB": 1.77,
+      "hostAvailMinGiB": 29.01,
+      "gpuPeakMiB": 0,
+      "guardStop": null
+    },
+    "totalSec": 1052.0,
+    "generateSummary": {
+      "workerRssPeakGiB": [
+        10.37,
+        10.37
+      ],
+      "sampledChildRssPeakMiB": [
+        10391.4,
+        10176.9
+      ],
+      "nvidiaSmiPeakMiB": [
+        7501,
+        7401
+      ],
+      "torchPeakReservedGiB": [
+        7.19,
+        7.09
+      ],
+      "rssSpreadGiB": 0.0,
+      "rssSlopeGiBPerChunk": -0.0
+    },
+    "verify": {
+      "frames": 600,
+      "patched": 530,
+      "passthrough": 70,
+      "ramped": 24,
+      "fpsMode": "keep",
+      "inferRate": "25",
+      "rate": "30",
+      "badIntervalsSec": [
+        [
+          1.9,
+          2.767
+        ],
+        [
+          14.9,
+          16.367
+        ]
+      ],
+      "noFaceFrames": 0,
+      "geometryFrames": 0,
+      "handFrames": 69,
+      "outFrames": 600,
+      "expectedFrames": 600,
+      "framesMatch": true,
+      "ptsMonotonic": true,
+      "outRate": "30",
+      "videoEndSec": 20.0,
+      "audioEndSec": 20.0,
+      "avEndSkewMs": 0.0,
+      "avEndSkewFrames": 0.0,
+      "preEncodeChangedOutsideMask": 0,
+      "passthroughChangedPixels": 0
+    }
+  },
+  "v2_native": {
+    "prepare": {
+      "rc": 0,
+      "wallSec": 84.3,
+      "rssPeakGiB": 1.51,
+      "hostAvailMinGiB": 28.47,
+      "gpuPeakMiB": 0,
+      "guardStop": null
+    },
+    "generate": {
+      "rc": 0,
+      "wallSec": 1005.2,
+      "rssPeakGiB": 10.02,
+      "hostAvailMinGiB": 20.61,
+      "gpuPeakMiB": 7501,
+      "guardStop": null
+    },
+    "compose": {
+      "rc": 0,
+      "wallSec": 119.6,
+      "rssPeakGiB": 1.79,
+      "hostAvailMinGiB": 28.98,
+      "gpuPeakMiB": 0,
+      "guardStop": null
+    },
+    "totalSec": 1209.1,
+    "generateSummary": {
+      "workerRssPeakGiB": [
+        10.37,
+        10.37
+      ],
+      "sampledChildRssPeakMiB": [
+        9961.2,
+        10615.2
+      ],
+      "nvidiaSmiPeakMiB": [
+        7501,
+        7401
+      ],
+      "torchPeakReservedGiB": [
+        7.19,
+        7.09
+      ],
+      "rssSpreadGiB": 0.0,
+      "rssSlopeGiBPerChunk": -0.0
+    },
+    "verify": {
+      "frames": 600,
+      "patched": 531,
+      "passthrough": 69,
+      "ramped": 24,
+      "fpsMode": "native",
+      "inferRate": "30",
+      "rate": "30",
+      "badIntervalsSec": [
+        [
+          1.9,
+          2.767
+        ],
+        [
+          14.933,
+          16.367
+        ]
+      ],
+      "noFaceFrames": 0,
+      "geometryFrames": 0,
+      "handFrames": 69,
+      "outFrames": 600,
+      "expectedFrames": 600,
+      "framesMatch": true,
+      "ptsMonotonic": true,
+      "outRate": "30",
+      "videoEndSec": 20.0,
+      "audioEndSec": 20.0,
+      "avEndSkewMs": 0.0,
+      "avEndSkewFrames": 0.0,
+      "preEncodeChangedOutsideMask": 0,
+      "passthroughChangedPixels": 0
+    }
+  },
+  "compare": {
+    "tool": "tools/bench_compare.py",
+    "sourceFrames": 600,
+    "rate": "30",
+    "mouthFrames": 506,
+    "handFrames": 69,
+    "candidates": {
+      "v1": {
+        "frames": 502,
+        "rate": "25",
+        "matchedSourceFrames": 502,
+        "eyePsnr": {
+          "mean": 36.73,
+          "p5": 35.42,
+          "median": 36.83,
+          "n": 502
+        },
+        "outsidePsnr": {
+          "mean": 42.56,
+          "p5": 41.89,
+          "median": 42.73,
+          "n": 502
+        },
+        "mouthPsnr": {
+          "mean": 29.75,
+          "p5": 24.7,
+          "median": 30.14,
+          "n": 423
+        },
+        "mouthSsim": {
+          "mean": 93.51,
+          "p5": 87.74,
+          "median": 94.29,
+          "n": 423
+        },
+        "handDiff": {
+          "mean": 19.11,
+          "p5": 5.4,
+          "median": 18.39,
+          "n": 58
+        },
+        "contentOffsetMs": {
+          "mean": -59.5,
+          "min": -106.7,
+          "max": 0.0
+        }
+      },
+      "v2_keep": {
+        "frames": 600,
+        "rate": "30",
+        "matchedSourceFrames": 600,
+        "eyePsnr": {
+          "mean": 44.14,
+          "p5": 42.59,
+          "median": 44.18,
+          "n": 600
+        },
+        "outsidePsnr": {
+          "mean": 50.34,
+          "p5": 48.82,
+          "median": 50.35,
+          "n": 600
+        },
+        "mouthPsnr": {
+          "mean": 31.75,
+          "p5": 25.16,
+          "median": 32.25,
+          "n": 506
+        },
+        "mouthSsim": {
+          "mean": 95.14,
+          "p5": 89.81,
+          "median": 95.86,
+          "n": 506
+        },
+        "handDiff": {
+          "mean": 1.19,
+          "p5": 0.91,
+          "median": 1.19,
+          "n": 69
+        },
+        "contentOffsetMs": {
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      },
+      "v2_native": {
+        "frames": 600,
+        "rate": "30",
+        "matchedSourceFrames": 600,
+        "eyePsnr": {
+          "mean": 43.98,
+          "p5": 42.57,
+          "median": 44.08,
+          "n": 600
+        },
+        "outsidePsnr": {
+          "mean": 50.19,
+          "p5": 48.52,
+          "median": 50.17,
+          "n": 600
+        },
+        "mouthPsnr": {
+          "mean": 31.93,
+          "p5": 25.25,
+          "median": 32.58,
+          "n": 506
+        },
+        "mouthSsim": {
+          "mean": 95.24,
+          "p5": 90.3,
+          "median": 96.02,
+          "n": 506
+        },
+        "handDiff": {
+          "mean": 1.25,
+          "p5": 0.95,
+          "median": 1.26,
+          "n": 69
+        },
+        "contentOffsetMs": {
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      },
+      "control": {
+        "frames": 600,
+        "rate": "30",
+        "matchedSourceFrames": 600,
+        "eyePsnr": {
+          "mean": 44.4,
+          "p5": 42.81,
+          "median": 44.37,
+          "n": 600
+        },
+        "outsidePsnr": {
+          "mean": 50.6,
+          "p5": 49.27,
+          "median": 50.72,
+          "n": 600
+        },
+        "mouthPsnr": {
+          "mean": 44.72,
+          "p5": 43.37,
+          "median": 44.66,
+          "n": 506
+        },
+        "mouthSsim": {
+          "mean": 98.97,
+          "p5": 98.72,
+          "median": 98.97,
+          "n": 506
+        },
+        "handDiff": {
+          "mean": 1.19,
+          "p5": 0.92,
+          "median": 1.19,
+          "n": 69
+        },
+        "contentOffsetMs": {
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    }
+  },
+  "keepVsNative": {
+    "generationSec": {
+      "keep": 785.4,
+      "native": 937.5
+    },
+    "inferenceFrames": {
+      "keep": 500,
+      "native": 600
+    }
+  }
+}
