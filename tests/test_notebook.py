@@ -40,3 +40,10 @@ def test_no_private_paths():
     src = json.dumps(cells())
     for bad in ("/Users/", "ardab", ".mov", "obs_", "kaggle/input/lst4"):
         assert bad not in src
+
+
+def test_repo_ref_is_a_pinned_tag():
+    """The public notebook runs a fixed release, so a later push to main can't change what Run All does."""
+    src = "".join("".join(c["source"]) for c in cells() if c["cell_type"] == "code")
+    ref = re.search(r'^REPO_REF = "([^"]+)"', src, re.M).group(1)
+    assert re.fullmatch(r"v\d+\.\d+\.\d+", ref), f"REPO_REF={ref!r}: pin a release tag, not a branch"

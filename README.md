@@ -1,10 +1,11 @@
 # latentsync-t4
 
-Long-video [LatentSync 1.6](https://github.com/bytedance/LatentSync) lip-sync on one free Kaggle T4 (16 GB). Any
-length, delivered at the source frame rate (29.97, 30, VFR normalized to CFR), with the eyes, glasses and background
-left exactly as they were.
+Long-video [LatentSync 1.6](https://github.com/bytedance/LatentSync) lip-sync on one free Kaggle T4 (16 GB). Host RAM
+no longer grows with the length of the video (longest measured run: 67.7 s; disk space, the Kaggle session limit and
+the per-chunk cache still apply). Delivered at the source frame rate (29.97, 30, VFR normalized to CFR); before the
+single final encode, the eyes, glasses and background are the source pixels.
 
-v1 of this repo made LatentSync fit a T4 for a 10 s clip (fp16 + VAE slicing; [v1 README](docs/v1.md)). v2 is about real
+v1 of this repo made LatentSync fit a T4 for a 10 s clip (fp16 + VAE slicing; [v1 README](https://github.com/zero5works/latentsync-t4/blob/main/docs/v1.md)). v2 is about real
 recordings: a minute or more, 30 fps, hands, head turns.
 
 **Video:** [I Fixed LatentSync 1.6 for Long Videos on a Free Kaggle T4](https://youtu.be/UggFNZFzxxo) · **Full tables:** [zero5works.me/t4](https://zero5works.me/t4)
@@ -47,11 +48,13 @@ The numbers come from three tests. Each table says which one, and they shouldn't
 
 | | v1 (`main`, upstream pipeline) | v2 |
 |---|---|---|
-| Result | **no output**: stopped after 47.6 min when host RAM ran out (would be OOM-killed) | **completed** in 56.9 min |
+| Result | **no output**: my memory guard stopped it at 47.6 min, when free host RAM fell below 1.5 GiB (a guard stop, not an OS OOM kill) | **completed** in 56.9 min |
 | Where it failed | after generating all 1692 frames, while pasting faces back (RSS 13.9 → 29.2 GiB in ~106 s) | n/a |
-| Host RAM peak | 29.2 GiB (of ~31) | 10.4 GiB per worker, flat across 6 chunks |
+| Host RAM, process tree (2 s samples, same monitor for both) | 29.2 GiB RSS (of ~31 GiB host) | 9.98 GiB RSS; free host RAM never below 20.4 GiB |
+| Host RAM, one generation worker (`getrusage` peak RSS) | n/a (one process) | 10.4 GiB per worker, flat across 6 chunks |
 | GPU memory peak (nvidia-smi) | 10.6 GiB, growing during the run | 7.3 GiB, constant |
-| Output frames | none | 2029 of 2029, 30 fps, A/V end difference −0.3 ms |
+| Output frames | none | 2029 of 2029, 30 fps |
+| A/V end difference (video stream end minus audio stream end; not a lip-sync measure) | n/a | −0.3 ms |
 | Hand passes, profile turn | n/a | passed through: 37.9–38.8 s, 50.9–52.4 s, 63.4–64.0 s |
 
 **MATCHED TEST (20 s window with both hand passes, 36–56 s): quality.** v1 can only finish a window this short.
@@ -60,8 +63,8 @@ The numbers come from three tests. Each table says which one, and they shouldn't
 |---|---|---|---|
 | Output | 502 frames at 25 fps | 600 frames at 30 fps (= source) | 600 at 30 fps |
 | Wall time | 15.3 min | 17.5 min (tracking + per-frame composition on CPU) | n/a |
-| Picture vs audio (content offset) | −59 ms mean, −107 ms worst | 0 ms | 0 ms |
-| A/V end difference | −69 ms (1.7 frames) | 0.0 ms | n/a |
+| Picture vs audio: content offset (frame timeline match, see below) | −59 ms mean, −107 ms worst | 0 ms | 0 ms |
+| A/V end difference (stream ends, not lip sync) | −69 ms (1.7 frames) | 0.0 ms | n/a |
 | Eye/glasses region PSNR (median) | 36.8 dB | **44.2 dB** | 44.4 dB |
 | Everything outside the patch, PSNR (median) | 42.7 dB | **50.4 dB** | 50.7 dB |
 | Pixels outside the patch changed before encoding | the whole frame (re-encoded twice, resampled) | **0** | n/a |
@@ -70,17 +73,39 @@ The numbers come from three tests. Each table says which one, and they shouldn't
 | Mouth-opening correlation with the source | 0.74 (best at +40 ms) | **0.91** (best at +20 ms) | n/a |
 
 **PUBLIC DEMO (9.6 s, 240 frames): the public Kaggle notebook, Run All on a T4.** The demo run took ~9 min:
-setup 2 min, generation 6 min, worker RAM 10.4 GiB, GPU 7.2 GiB.
+setup 2 min, generation 6 min, worker RAM 10.4 GiB, GPU 7.2 GiB. 240 frames fit in one 320-frame chunk, so the demo
+checks that the install works; it doesn't exercise chunking, hand passes or 30 fps delivery. Those are the FULL
+CLIP and MATCHED TEST above.
 
 How each number is measured: [`tools/bench_compare.py`](tools/bench_compare.py) (docstring). v1's 25 fps
 frames are matched to the best of the nine nearest source frames by eye-region PSNR, which favours v1. The
 kernel: [`kaggle/dev/bench_obs_t4.py`](kaggle/dev/bench_obs_t4.py).
 
+What the sync and memory numbers do and don't say:
+
+- **Content offset** checks the frame timeline: which source instant each output frame shows, against the time it
+  is displayed at. v2 delivers output frame k as source frame k, so at the source rate this is 0 ms by construction.
+  It shows that v2 doesn't shift or resample the picture (v1's `ffmpeg -r 25` does). It does not show that the
+  generated lips match the audio: that is what the mouth PSNR/SSIM and the mouth-opening correlation are for, and
+  SyncNet is not measured.
+- **A/V end difference** is the video stream's end time minus the audio stream's end time in the output file. It
+  catches a stream that is too long or too short, not lip-sync error.
+- **Host RAM:** v1's 29.2 GiB and v2's 9.98 GiB are the same measurement (the kernel's 2 s process-tree RSS
+  samples). The 10.4 GiB per worker is each generation worker's own `getrusage` peak; the parent process is not in
+  it, and it is not the whole machine's memory use. The lowest free host RAM in the v2 run was 20.4 GiB of ~31.
+- **v1's stop** was my memory guard (the kernel kills the run when free host RAM drops below 1.5 GiB), not the
+  kernel OOM killer. At the stop the process tree held 29.2 GiB and was still climbing.
+- **GPU:** 10.6 GiB is v1's nvidia-smi peak in this long run; 7.3 GiB is v2's. (v1's 7.56 GiB in
+  [docs/v1.md](docs/v1.md) is PyTorch peak reserved on the 10 s demo, a different measurement.)
+- The mouth-opening correlation (0.74 / 0.91) is not computed by `bench_compare.py`; the script that produced
+  it is not in this repo yet.
+
 ## Run it
 
 ### Kaggle
 
-The notebook is the same file as [`kaggle/latentsync_t4_v2.ipynb`](kaggle/latentsync_t4_v2.ipynb). Set `VIDEO`
+The notebook is the same file as [`kaggle/latentsync_t4_v2.ipynb`](kaggle/latentsync_t4_v2.ipynb). It runs the
+release tag in `REPO_REF` (`v2.0.1`), so later changes on `main` don't change what it does. Set `VIDEO`
 (and `AUDIO` for a new voice), or leave them `None` to try LatentSync's demo clip, then **Run All**. About 1 hour per
 minute of video after a ~4 min setup. If the session stops, run the cells again: finished chunks are kept.
 
@@ -114,6 +139,13 @@ run the same command again. Stages can also run one by one: `prepare` (CPU: face
 features), `generate` (GPU, one process per 320-frame chunk), `compose` (CPU: delivery at the source rate).
 Useful flags: `--fps-mode native`, `--seed`, `--allow-length-mismatch`, `--chunk`; `python -m lst4 -h` lists all.
 
+### Versions
+
+- `v2.0.1`: the v2.0 pipeline unchanged, plus `python -m lst4 setup` / `doctor`, `AGENTS.md` and clearer
+  measurement definitions. The commands in this README need `v2.0.1` or later.
+- `v2.0`: first long-video release. It has no `setup` or `doctor` command; use the notebook's install cell instead.
+- `v1.0`: fp16 + VAE slicing for a 10 s clip ([docs/v1.md](docs/v1.md)).
+
 ## What v2 changes
 
 | Problem with long, real videos | v2 |
@@ -126,13 +158,15 @@ Useful flags: `--fps-mode native`, `--seed`, `--allow-length-mismatch`, `--chunk
 | Output is 25 fps | delivered at the source rate: the 25 fps mouth is placed with each source frame's own head pose |
 | The whole face crop is re-rendered (eyes, glasses through the VAE) | only the lower face, limited to the face's own outline; everything else is the source pixel |
 | Lips drawn over hands; crash on frames without a face | hand over the mouth, no face, strong head turn: the frame passes through, with a 0.2 s fade |
-| Chunked output could depend on how the video was split | chunked = unchunked, bit for bit (tests) |
+| Chunked output could depend on how the video was split | chunked = unchunked, bit for bit in the CPU tests (tiny random-weight models with LatentSync's real classes); not checked on the T4 with the real weights |
 
 ## Limits
 
 - **Not measured: SyncNet.** Sync in the tables above is the content offset, the mouth PSNR/SSIM and the
   mouth-opening correlation.
 - Measured on one speaker and one T4 type. MediaPipe's alignment weights were fitted on one face.
+- No length limit from host RAM, but the longest measured run is 67.7 s. Longer videos still need disk space for
+  the per-chunk cache and must fit (or be resumed across) Kaggle sessions.
 - About 1 hour per minute of video on a T4.
 - One noise image is shared by every frame (upstream design), so the seed decides the look of the whole video.
   v2 uses upstream's noise for a given seed; on the benchmark clip one other derived seed washed out the beard.
