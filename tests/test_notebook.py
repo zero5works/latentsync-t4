@@ -49,6 +49,18 @@ def test_repo_ref_is_a_pinned_tag():
     assert re.fullmatch(r"v\d+\.\d+\.\d+", ref), f"REPO_REF={ref!r}: pin a release tag, not a branch"
 
 
+def test_demo_runs_two_chunks_and_says_what_it_does_not_test():
+    """The demo's fixed frame count gives 320 + 144 frames at 25 fps, and the notebook says there is no hand pass."""
+    from fractions import Fraction
+    from lst4 import plan, timeline
+    src = _code()
+    frames, chunks = map(int, re.search(r"DEMO_FRAMES, DEMO_CHUNKS = (\d+), (\d+)", src).groups())
+    owned = [c.owned for c in plan.plan_chunks(timeline.n_infer_frames(frames, Fraction(30)))]
+    assert owned == [320, 144] and len(owned) == chunks
+    assert "demo3_video.mp4" in src and "demo3_audio.wav" in src
+    assert "No hand covers the mouth" in "".join(cells()[0]["source"])
+
+
 def _code():
     return "".join("".join(c["source"]) for c in cells() if c["cell_type"] == "code")
 

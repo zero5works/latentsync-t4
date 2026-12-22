@@ -5,7 +5,7 @@ title: "[benchmark] <GPU> · <clip length> · <completed / stopped>"
 labels: benchmark
 ---
 
-**latentsync-t4 version** (tag or commit, e.g. `v2.0.2`; in the notebook this is `REPO_REF`):
+**latentsync-t4 version** (tag or commit, e.g. `v2.1.0`; in the notebook this is `REPO_REF`):
 
 **GPU and VRAM** (e.g. Tesla T4 16 GB, RTX 3060 12 GB) **and host RAM** (e.g. Kaggle ~31 GB, local 32 GB):
 

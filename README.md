@@ -12,13 +12,12 @@ recordings: a minute or more, 30 fps, hands, head turns.
 
 **Video:** [I Fixed LatentSync 1.6 for Long Videos on a Free Kaggle T4](https://youtu.be/UggFNZFzxxo) · **Full tables:** [zero5works.me/t4](https://zero5works.me/t4)
 
-https://github.com/user-attachments/assets/3b1515d5-2219-48e6-a5ef-74ec1159e67b
-
 ## Quick start
 
 **Try it on Kaggle (free T4, nothing to install):** open
 [LatentSync 1.6 long-video lip-sync on a free T4](https://www.kaggle.com/code/ardaboyac/latentsync-1-6-long-video-lip-sync-on-a-free-t4),
-*Copy & Edit*, set GPU T4 and Internet on, then **Run All**. With no input it runs LatentSync's demo clip.
+*Copy & Edit*, set GPU T4 and Internet on, then **Run All**. With no input it runs LatentSync's `demo3` clip with its
+separate voice track: two chunks, 30 fps, no hand over the mouth.
 
 **Run it locally** (NVIDIA GPU with CUDA, Python 3.10, ffmpeg, git):
 
@@ -38,6 +37,8 @@ github.com/zero5works/latentsync-t4 locally by following its AGENTS.md, then sho
 **not measured: SyncNet**. Details in [Limits](#limits).
 
 ## Results: three separate tests
+
+https://github.com/user-attachments/assets/3b1515d5-2219-48e6-a5ef-74ec1159e67b
 
 I recorded one clip of myself to test v2 on a real recording: 67.7 s, 1920×1080, 30 fps, glasses, a close-up, two
 hand passes over the mouth and a profile turn. The audio is my own voice, so my real mouth is the ground truth
@@ -74,11 +75,12 @@ The numbers come from three tests. Each table says which one, and they shouldn't
 | Mouth PSNR / SSIM vs source (median, self-reconstruction) | 30.1 dB / 94.3 | **32.3 dB / 95.9** | 44.7 / 99.0 |
 | Mouth-opening correlation with the source | 0.74 (best at +40 ms) | **0.91** (best at +20 ms) | n/a |
 
-**PUBLIC DEMO (9.6 s, 240 frames): the public Kaggle notebook, Run All on a T4.** The latest demo run
-(Kaggle Version 3, `REPO_REF` `v2.0.1`) took 10:36 in total, ~10.6 min. Version 2 took ~9 min (setup 2 min,
-generation 6 min) with worker RAM 10.4 GiB and GPU 7.2 GiB. 240 frames fit in one 320-frame chunk, so the demo
-checks that the install works; it doesn't exercise chunking, hand passes or 30 fps delivery. Those are the FULL
-CLIP and MATCHED TEST above.
+**PUBLIC DEMO (18.5 s, 556 frames at 30 fps): the public Kaggle notebook, Run All on a T4.** Since `v2.1.0` the demo
+is LatentSync's own `demo3` clip with its separate voice track. It runs two chunks (320 + 144 frames at 25 fps),
+delivers at 30 fps, and the notebook stops with an error if the frame or chunk count is wrong. **No hand covers the
+mouth in this clip**, so the demo doesn't test hand passes; the MATCHED TEST above does. A new voice has no
+ground-truth mouth, so there is no mouth score either. Time, worker RAM and GPU peak of this demo on a T4: **not
+measured yet**. (The demo up to `v2.0.2` was 9.6 s, 240 frames, one chunk; its Kaggle Version 3 run took 10:36.)
 
 How each number is measured: [`tools/bench_compare.py`](tools/bench_compare.py) (docstring). v1's 25 fps
 frames are matched to the best of the nine nearest source frames by eye-region PSNR, which favours v1. The
@@ -112,8 +114,8 @@ What the sync and memory numbers do and don't say:
 ### Kaggle
 
 The notebook is the same file as [`kaggle/latentsync_t4_v2.ipynb`](kaggle/latentsync_t4_v2.ipynb). It runs the
-release tag in `REPO_REF` (`v2.0.2`), so later changes on `main` don't change what it does. Set `VIDEO`
-(and `AUDIO` for a new voice), or leave them `None` to try LatentSync's demo clip, then **Run All**. About 1 hour per
+release tag in `REPO_REF` (`v2.1.0`), so later changes on `main` don't change what it does. Set `VIDEO`
+(and `AUDIO` for a new voice), or leave them `None` to try LatentSync's `demo3` clip, then **Run All**. About 1 hour per
 minute of video after a ~4 min setup. If the session stops, run the cells again: finished chunks are kept.
 
 The v1 notebook (10 s demo, fp32 OOM vs fp16 + VAE slicing) is still public:
@@ -148,6 +150,8 @@ Useful flags: `--fps-mode native`, `--seed`, `--allow-length-mismatch`, `--chunk
 
 ### Versions
 
+- `v2.1.0`: the same pipeline; the notebook's demo is now LatentSync's `demo3` clip with a separate voice track (two
+  chunks, 30 fps) and checks its own frame and chunk counts.
 - `v2.0.2`: the same pipeline; `lst4.__version__` set, the A/V end sign documented and tested, raw records in
   `results/v2/` with a check script, and the notebook fixes (audio cache keyed by content hash, a changed `REPO_REF`
   applied to an existing checkout).

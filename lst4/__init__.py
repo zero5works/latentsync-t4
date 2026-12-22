@@ -10,4 +10,4 @@ The pipeline has three stages. Each one writes to a work directory and can be re
             Source-rate composition comes later.
 """
 
-__version__ = "2.0.2"
+__version__ = "2.1.0"
