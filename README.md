@@ -7,6 +7,10 @@ length (23.04 MB per minute of audio) and every worker loads them; disk space an
 apply. Delivered at the source frame rate (29.97, 30, VFR normalized to CFR); before the
 single final encode, the eyes, glasses and background are the source pixels.
 
+https://github.com/user-attachments/assets/c25399c7-2508-4168-8719-49d8c75fa7ff
+
+*Silent 16 s side-by-side (Source · upstream v1 · v2): hand-over-mouth passthrough and chunk boundary. All three use the same original voice track (not dubbing); v1 plays at its native 25 fps timing.*
+
 v1 of this repo made LatentSync fit a T4 for a 10 s clip (fp16 + VAE slicing; [v1 README](https://github.com/zero5works/latentsync-t4/blob/main/docs/v1.md)). v2 is about real
 recordings: a minute or more, 30 fps, hands, head turns.
 
