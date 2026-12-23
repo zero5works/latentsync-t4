@@ -2,10 +2,9 @@
 
   python tools/check_results_v2.py          # exit 0: every derived value is in the README, records are clean
 
-Each check derives a value from results/v2/{full,matched}/ and formats it the way the README writes it; the
+Each check derives a value from results/v2/{full,matched,demo}/ and formats it the way the README writes it; the
 formatted text must appear in README.md. The records are also scanned for local paths, dataset names, images
-and face geometry. The PUBLIC DEMO table and the mouth-opening correlation have no raw record in results/v2/ and
-are listed as such.
+and face geometry. The mouth-opening correlation has no raw record in results/v2/ and is listed as such.
 """
 from __future__ import annotations
 
@@ -18,7 +17,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RES = os.path.join(ROOT, "results", "v2")
 M = "−"  # the README writes negative numbers with a minus sign
-NO_RAW_RECORD = ("mouth-opening correlation 0.74 / 0.91", "PUBLIC DEMO table (Kaggle notebook output, see demo/)")
+NO_RAW_RECORD = ("mouth-opening correlation 0.74 / 0.91",)
 FORBIDDEN = (r"/Users/", r"/home/", r"/kaggle/input", r"/kaggle/working", r"/tmp/", r"\.mov\b", r"\bobs_",
              r"zoomPx", r"rollDeg", r"landmark", r"sheetFrames", r"\bbbox\b")
 
@@ -46,6 +45,10 @@ def expected():
     full = json.load(open(os.path.join(RES, "full", "run.json")))
     mt = json.load(open(os.path.join(RES, "matched", "run.json")))
     v1, v2 = full["v1"], full["v2"]
+    dr, dc, dg = (json.load(open(os.path.join(RES, "demo", f + ".json"))) for f in ("run", "compose", "generate"))
+    dw = [f1(x) for x in dg["memory"]["workerRssPeakGiB"]]
+    assert len(dw) == 2 and len(set(dw)) == 1 and dg["complete"], "demo: two chunks with the same rounded peak expected"
+    assert dc["passthrough"] == dc["geometryFrames"] == 1 and dc["handFrames"] == 0, "demo: pass-through record changed"
     start, peak, dt, rows = climb(os.path.join(RES, "full", "v1_mem.csv"))
     assert abs(peak - v1["rssPeakGiB"]) < 1e-9, "CSV peak and run.json peak differ"
     workers = v2["generateSummary"]["workerRssPeakGiB"]
@@ -87,6 +90,15 @@ def expected():
         "native mouth PSNR": f"+{c['v2_native']['mouthPsnr']['median'] - c['v2_keep']['mouthPsnr']['median']:.1f} dB mouth PSNR",
         "native generation time": "+{:.0f} % generation time".format(
             100 * (mt["keepVsNative"]["generationSec"]["native"] / mt["keepVsNative"]["generationSec"]["keep"] - 1)),
+        # PUBLIC DEMO
+        "demo total time": f"| Total time, Run All including setup | {f1(dr['runAllSec'] / 60)} min |",
+        "demo chunks": "two chunks ({} + {} frames at 25 fps)".format(*(c["owned"] for c in dg["chunks"])),
+        "demo worker RSS": f"{dw[0]} GiB in both chunks",
+        "demo GPU": f"| GPU memory peak (nvidia-smi) | {f1(gib(max(dg['memory']['nvidiaSmiPeakMiB'])))} GiB |",
+        "demo frames": f"| Output frames | {dc['outFrames']} of {dc['expectedFrames']}, {dc['outRate']} fps |",
+        "demo passed through": f"{dc['passthrough']} (landmark jump at {dc['badIntervalsSec'][0][0]:.2f} s)",
+        "demo A/V end": f"| A/V end difference (stream ends, not lip sync) | {f1(dc['avEndSkewMs'])} ms |",
+        "demo code": f"code `{dr['codeCommit'][:7]}`",
     }
     return out
 

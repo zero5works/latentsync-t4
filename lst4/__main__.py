@@ -35,6 +35,14 @@ def build_cfg(a) -> dict:
     }
 
 
+def missing_input(cfg: dict):
+    """One line that names the first input file that isn't there, else None."""
+    for flag, key in (("--video", "video"), ("--audio", "audio")):
+        if cfg[key] and not os.path.isfile(cfg[key]):
+            return f"lst4: {flag} file not found: {cfg[key]}\nCheck the path and run the same command again."
+    return None
+
+
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
     if argv and argv[0] in ("setup", "doctor"):   # standard library only: works before anything is installed
@@ -76,6 +84,11 @@ def main(argv=None) -> int:
     from . import doctor
     if not doctor.preflight(cfg, a.stage):
         return 3
+    if a.stage in ("prepare", "run"):   # the stages that read the inputs; later ones work from the work dir
+        why = missing_input(cfg)
+        if why:
+            print(why, file=sys.stderr)
+            return 1
     from . import pipeline   # numpy and friends: imported only after the environment check passed
     if a.stage in ("prepare", "run"):
         pipeline.prepare(cfg)

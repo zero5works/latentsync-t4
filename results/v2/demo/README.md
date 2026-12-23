@@ -1,11 +1,18 @@
-# PUBLIC DEMO: no raw record here yet
+# PUBLIC DEMO: raw record of the demo3 run
 
-Since `v2.1.0` the demo is LatentSync's `demo3` clip (556 frames at 30 fps, two chunks, no hand over the mouth). Its T4
-run is not recorded here yet, so its time and memory are not measured.
+LatentSync's `demo3` clip with its separate voice track: 556 frames at 30 fps, two chunks, no hand over the mouth.
+One run on a Kaggle T4, 23 December 2026, code `c8fab42`.
 
-The PUBLIC DEMO numbers come from the public Kaggle notebook's own output, not from the bench kernel:
-[LatentSync 1.6 long-video lip-sync on a free T4](https://www.kaggle.com/code/ardaboyac/latentsync-1-6-long-video-lip-sync-on-a-free-t4).
-Each Kaggle version keeps its log and the `synced_compose.json` / `synced_generate.json` files next to the video.
+| File | What it holds |
+|---|---|
+| `run.json` | commits, GPU, `runAllSec` (first cell to last, setup included), seconds per stage, sha256 of the output video |
+| `compose.json` | the notebook's `synced_compose.json`, without the output path |
+| `generate.json` | the notebook's `synced_generate.json`, without process ids |
 
-To add them here: download those two files from the notebook's output, remove the `out` path, and save them as
-`demo/compose.json` and `demo/generate.json`.
+The run was a private copy of [`kaggle/latentsync_t4_v2.ipynb`](../../../kaggle/latentsync_t4_v2.ipynb), before the
+`v2.1.0` tag existed. Three things differed from the published file: `REPO_REF` pointed at the release branch, a first
+cell stopped the run on any GPU other than a T4, and a last cell wrote the wall time. After `c8fab42` the `lst4/` code
+changed in one place only: `prepare` and `run` now name a missing input file instead of printing a traceback.
+
+The one frame passed through (9.03 s) is a tracking jump at a cut in the source clip, not a hand: `handFrames` is 0, so this run says nothing
+about hand passes.

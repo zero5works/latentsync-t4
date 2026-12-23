@@ -79,14 +79,26 @@ The numbers come from three tests. Each table says which one, and they shouldn't
 is LatentSync's own `demo3` clip with its separate voice track. It runs two chunks (320 + 144 frames at 25 fps),
 delivers at 30 fps, and the notebook stops with an error if the frame or chunk count is wrong. **No hand covers the
 mouth in this clip**, so the demo doesn't test hand passes; the MATCHED TEST above does. A new voice has no
-ground-truth mouth, so there is no mouth score either. Time, worker RAM and GPU peak of this demo on a T4: **not
-measured yet**. (The demo up to `v2.0.2` was 9.6 s, 240 frames, one chunk; its Kaggle Version 3 run took 10:36.)
+ground-truth mouth, so there is no mouth score either.
+
+| | v2.1.0 demo |
+|---|---|
+| Total time, Run All including setup | 18.3 min |
+| Host RAM, one generation worker (`getrusage` peak RSS) | 10.4 GiB in both chunks |
+| GPU memory peak (nvidia-smi) | 7.3 GiB |
+| Output frames | 556 of 556, 30 fps |
+| Frames passed through | 1 (landmark jump at 9.03 s) |
+| A/V end difference (stream ends, not lip sync) | 0.7 ms |
+
+One run on 23 December 2026, in a private copy of the notebook set to the release branch (code `c8fab42`), before the
+tag existed. Records: [`results/v2/demo/`](results/v2/demo/). (The demo up to `v2.0.2` was 9.6 s, 240 frames, one
+chunk; its Kaggle Version 3 run took 10:36.)
 
 How each number is measured: [`tools/bench_compare.py`](tools/bench_compare.py) (docstring). v1's 25 fps
 frames are matched to the best of the nine nearest source frames by eye-region PSNR, which favours v1. The
 kernel: [`kaggle/dev/bench_obs_t4.py`](kaggle/dev/bench_obs_t4.py). Raw records (anonymised JSON and memory CSVs):
-[`results/v2/`](results/v2/). `python tools/check_results_v2.py` rebuilds the FULL CLIP and MATCHED TEST numbers
-above from them and checks this README against them.
+[`results/v2/`](results/v2/). `python tools/check_results_v2.py` rebuilds the numbers of all three
+tests above from them (except the mouth-opening correlation) and checks this README against them.
 
 What the sync and memory numbers do and don't say:
 

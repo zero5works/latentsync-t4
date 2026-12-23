@@ -1,0 +1,36 @@
+{
+  "frames": 556,
+  "patched": 555,
+  "passthrough": 1,
+  "ramped": 12,
+  "sec": 55.7,
+  "fpsMode": "keep",
+  "inferRate": "25",
+  "rate": "30",
+  "matrix": "bt709",
+  "badIntervalsSec": [
+    [
+      9.033,
+      9.067
+    ]
+  ],
+  "noFaceFrames": 0,
+  "geometryFrames": 1,
+  "handFrames": 0,
+  "handCoverMax": 0.0,
+  "fromBadInferenceFrames": 0,
+  "colorShiftLabMeanAbs": [
+    2.15,
+    0.83,
+    0.91
+  ],
+  "outFrames": 556,
+  "expectedFrames": 556,
+  "framesMatch": true,
+  "ptsMonotonic": true,
+  "outRate": "30",
+  "videoEndSec": 18.533333333333335,
+  "audioEndSec": 18.534,
+  "avEndSkewMs": 0.67,
+  "avEndSkewFrames": 0.02
+}

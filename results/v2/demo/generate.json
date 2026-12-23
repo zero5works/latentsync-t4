@@ -1,0 +1,89 @@
+{
+  "chunks": [
+    {
+      "chunk": "c0000",
+      "start": 0,
+      "end": 320,
+      "frames": 320,
+      "status": "ok",
+      "owned": 320,
+      "loadSec": 23.1,
+      "weightsGiB": 2.52,
+      "genSec": 495.1,
+      "chinDeltaL": -1.86,
+      "framesPerSec": 0.646,
+      "sha256": "3d737f0a6ddc30be80bdebcb80b016e0716a26e841cd4074a955d193d1624287",
+      "peakAllocatedGiB": 6.32,
+      "peakReservedGiB": 7.19,
+      "rssPeakGiB": 10.41,
+      "wallSec": 521.9,
+      "rc": 0,
+      "wallSecParent": 523.5,
+      "attempt": 1,
+      "mem": {
+        "child_rss_mib": 10119.3,
+        "gpu_used_mib": 7501,
+        "cgroup_cur_mib": 26916.9,
+        "parent_rss_mib": 10165.4,
+        "sys_avail_min_mib": 21098.3
+      }
+    },
+    {
+      "chunk": "c0001",
+      "start": 320,
+      "end": 464,
+      "frames": 144,
+      "status": "ok",
+      "owned": 144,
+      "loadSec": 21.4,
+      "weightsGiB": 2.52,
+      "genSec": 227.3,
+      "chinDeltaL": -2.66,
+      "framesPerSec": 0.634,
+      "sha256": "e65e2088d0223c910307ed9c0ebe2c97adf8def53d2864d6931b94adb01e98ae",
+      "peakAllocatedGiB": 6.32,
+      "peakReservedGiB": 7.09,
+      "rssPeakGiB": 10.41,
+      "wallSec": 251.4,
+      "rc": 0,
+      "wallSecParent": 253.0,
+      "attempt": 1,
+      "mem": {
+        "child_rss_mib": 9993.0,
+        "gpu_used_mib": 7401,
+        "cgroup_cur_mib": 26920.8,
+        "parent_rss_mib": 10039.0,
+        "sys_avail_min_mib": 21213.6
+      }
+    }
+  ],
+  "n25": 464,
+  "chunk": 320,
+  "started": 1798022165.0532668,
+  "finished": 1798022942.5959635,
+  "complete": true,
+  "memory": {
+    "workerRssPeakGiB": [
+      10.41,
+      10.41
+    ],
+    "sampledChildRssPeakMiB": [
+      10119.3,
+      9993.0
+    ],
+    "nvidiaSmiPeakMiB": [
+      7501,
+      7401
+    ],
+    "torchPeakReservedGiB": [
+      7.19,
+      7.09
+    ],
+    "chinDeltaL": [
+      -1.86,
+      -2.66
+    ],
+    "rssSpreadGiB": 0.0,
+    "rssSlopeGiBPerChunk": -0.0
+  }
+}

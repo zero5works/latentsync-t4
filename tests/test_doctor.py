@@ -215,3 +215,19 @@ def test_download_resumes_after_a_short_read(tmp_path, monkeypatch):
     doctor._download("https://example.invalid/f", str(dest))
     assert dest.read_bytes() == data and calls == [None, f"bytes={len(data) - 1000}-"]
     assert not (tmp_path / "w" / "file.bin.part").exists()
+
+
+@pytest.mark.parametrize("stage", ["prepare", "run"])
+@pytest.mark.parametrize("missing", ["video", "audio"])
+def test_missing_input_file_is_named_without_a_traceback(tmp_path, stage, missing):
+    files = {k: tmp_path / f"{k}.bin" for k in ("video", "audio")}
+    for k, p in files.items():
+        if k != missing:
+            p.write_bytes(b"x")
+    work = tmp_path / "w"
+    r = subprocess.run([sys.executable, "-m", "lst4", stage, "--latentsync", str(tmp_path), "--work", str(work),
+                        "--video", str(files["video"]), "--audio", str(files["audio"]), "--out", str(tmp_path / "o.mp4")],
+                       cwd=ROOT, capture_output=True, text=True, env={**os.environ, "LST4_SKIP_CHECKS": "1"})
+    assert r.returncode == 1
+    assert f"--{missing} file not found: {files[missing]}" in r.stderr
+    assert "Traceback" not in r.stderr and not work.exists()

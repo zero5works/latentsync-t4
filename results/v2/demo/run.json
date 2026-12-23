@@ -1,0 +1,21 @@
+{
+  "test": "PUBLIC DEMO",
+  "date": "2026-12-23",
+  "notebook": "kaggle/latentsync_t4_v2.ipynb",
+  "run": "private Kaggle copy, one run; REPO_REF set to the release branch, plus a first cell that stops on any GPU other than a T4 and a last cell that writes the wall time",
+  "codeCommit": "c8fab4202597553d48def71b2e238c9646b7d0a8",
+  "latentsyncCommit": "a229c3948406bc2cf6eaf4873e662e70c6a04746",
+  "gpu": {
+    "name": "Tesla T4",
+    "memoryTotal": "15360 MiB",
+    "gpusVisible": 2,
+    "gpusUsed": 1
+  },
+  "runAllSec": 1100.2,
+  "stageSec": {
+    "prepare": 85,
+    "generate": 795,
+    "compose": 69
+  },
+  "outputSha256": "faa398580b9421f2b07df43e20bd9e1ba4d476fee1cadadcd350012c9ea31b22"
+}
