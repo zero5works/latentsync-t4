@@ -21,7 +21,6 @@ python tools/check_results_v2.py
 
 Not in these records:
 
-- The mouth-opening correlation (0.74 / 0.91): neither the script nor its output is published.
 - v2's time-stamped memory samples (`memlog.csv`) were not kept from the bench run; v2 memory here is the
   per-stage monitor peaks and the per-chunk worker peaks.
 

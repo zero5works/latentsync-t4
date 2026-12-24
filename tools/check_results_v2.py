@@ -4,7 +4,7 @@
 
 Each check derives a value from results/v2/{full,matched,demo}/ and formats it the way the README writes it; the
 formatted text must appear in README.md. The records are also scanned for local paths, dataset names, images
-and face geometry. The mouth-opening correlation has no raw record in results/v2/ and is listed as such.
+and face geometry.
 """
 from __future__ import annotations
 
@@ -17,7 +17,6 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RES = os.path.join(ROOT, "results", "v2")
 M = "−"  # the README writes negative numbers with a minus sign
-NO_RAW_RECORD = ("mouth-opening correlation 0.74 / 0.91",)
 FORBIDDEN = (r"/Users/", r"/home/", r"/kaggle/input", r"/kaggle/working", r"/tmp/", r"\.mov\b", r"\bobs_",
              r"zoomPx", r"rollDeg", r"landmark", r"sheetFrames", r"\bbbox\b")
 
@@ -126,14 +125,12 @@ def main() -> int:
     missing = [(k, v) for k, v in exp.items() if v not in readme]
     for k, v in exp.items():
         print(("OK      " if (k, v) not in missing else "MISSING ") + f"{k}: {v}")
-    for k in NO_RAW_RECORD:
-        print(f"NO RAW  {k}")
     bad = scan_records()
     for p, why in bad:
         print(f"PRIVATE {os.path.relpath(p, ROOT)}: {why}")
     ok = not missing and not bad
     print(f"results/v2 check: {'PASS' if ok else 'FAIL'} {len(exp) - len(missing)}/{len(exp)} README values rebuilt "
-          f"from raw records, {len(bad)} privacy hits, {len(NO_RAW_RECORD)} items without a raw record")
+          f"from raw records, {len(bad)} privacy hits")
     return 0 if ok else 1
 
 

@@ -77,7 +77,6 @@ The numbers come from three tests. Each table says which one, and they shouldn't
 | Pixels outside the patch changed before encoding | the whole frame (re-encoded twice, resampled) | **0** | n/a |
 | Hand over the mouth (mean change inside the hand) | 19.1: lips drawn over the fingers | **1.19**: frame passed through | 1.19 |
 | Mouth PSNR / SSIM vs source (median, self-reconstruction) | 30.1 dB / 94.3 | **32.3 dB / 95.9** | 44.7 / 99.0 |
-| Mouth-opening correlation with the source | 0.74 (best at +40 ms) | **0.91** (best at +20 ms) | n/a |
 
 **PUBLIC DEMO (18.5 s, 556 frames at 30 fps): the public Kaggle notebook, Run All on a T4.** Since `v2.1.0` the demo
 is LatentSync's own `demo3` clip with its separate voice track. It runs two chunks (320 + 144 frames at 25 fps),
@@ -102,15 +101,14 @@ How each number is measured: [`tools/bench_compare.py`](tools/bench_compare.py) 
 frames are matched to the best of the nine nearest source frames by eye-region PSNR, which favours v1. The
 kernel: [`kaggle/dev/bench_obs_t4.py`](kaggle/dev/bench_obs_t4.py). Raw records (anonymised JSON and memory CSVs):
 [`results/v2/`](results/v2/). `python tools/check_results_v2.py` rebuilds the numbers of all three
-tests above from them (except the mouth-opening correlation) and checks this README against them.
+tests above from them and checks this README against them.
 
 What the sync and memory numbers do and don't say:
 
 - **Content offset** checks the frame timeline: which source instant each output frame shows, against the time it
   is displayed at. v2 delivers output frame k as source frame k, so at the source rate this is 0 ms by construction.
   It shows that v2 doesn't shift or resample the picture (v1's `ffmpeg -r 25` does). It does not show that the
-  generated lips match the audio: that is what the mouth PSNR/SSIM and the mouth-opening correlation are for, and
-  SyncNet is not measured.
+  generated lips match the audio: that is what the mouth PSNR/SSIM is for, and SyncNet is not measured.
 - **A/V end difference** is the audio stream's end time minus the video stream's end time in the output file
   (`avEndSkewMs` in `compose.json`). Negative: the audio ends before the picture (−0.3 ms is a hundredth of a
   frame). It catches a stream that is too long or too short, not lip-sync error.
@@ -121,9 +119,6 @@ What the sync and memory numbers do and don't say:
   kernel OOM killer. At the stop the process tree held 29.2 GiB and was still climbing.
 - **GPU:** 10.6 GiB is v1's nvidia-smi peak in this long run; 7.3 GiB is v2's. (v1's 7.56 GiB in
   [docs/v1.md](docs/v1.md) is PyTorch peak reserved on the 10 s demo, a different measurement.)
-- The mouth-opening correlation (0.74 / 0.91) is not computed by `bench_compare.py`, and neither the script that
-  produced it nor its output is in this repo or in `results/v2/`. It can't be checked from here; treat it as
-  unverified.
 
 ## Run it
 
@@ -192,8 +187,7 @@ Useful flags: `--fps-mode native`, `--seed`, `--allow-length-mismatch`, `--chunk
 
 ## Limits
 
-- **Not measured: SyncNet.** Sync in the tables above is the content offset, the mouth PSNR/SSIM and the
-  mouth-opening correlation.
+- **Not measured: SyncNet.** Sync in the tables above is the content offset and the mouth PSNR/SSIM.
 - Measured on one speaker and one T4 type. MediaPipe's alignment weights were fitted on one face.
 - Worker RAM was flat across the 6 chunks of the longest measured run (67.7 s). The Whisper features of the whole
   audio track grow linearly (23.04 MB per minute, Whisper tiny, float32) and every worker loads them, so very long
